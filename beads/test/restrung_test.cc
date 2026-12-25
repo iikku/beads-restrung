@@ -1,4 +1,4 @@
-// Copyright 2026 FRACTURE contributors.
+// Copyright 2026 Restrung contributors.
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -22,7 +22,7 @@
 //
 // -----------------------------------------------------------------------------
 //
-// FRACTURE: fixed input gain, no wavetable synth, and the slicer's controls.
+// Restrung: fixed input gain, no wavetable synth, and the slicer's controls.
 // Runs the firmware entry point on the host hardware stubs.
 
 #include "beads/test/test_fpu.h"

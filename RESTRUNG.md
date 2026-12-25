@@ -1,4 +1,4 @@
-# FRACTURE
+# Restrung
 
 Clocked slicer firmware for Mutable Instruments Beads, based on beads-tuneup. It records the input continuously, cuts it into sixteenths, and plays the slices back in time with a clock. Audio always plays at its original speed.
 
@@ -73,7 +73,7 @@ Overdub, feedback modes, pattern capture, other slice grids, other clock rates, 
 ## Tests
 
     make -f beads/test/slicer.mk test
-    make -f beads/test/fracture.mk test
+    make -f beads/test/restrung.mk test
 
 The other tests come from beads-tuneup. Those covering grains, delay, gain and the synth no longer apply.
 Do not use `beads/build/build.sh`: it also builds a bootloader.
