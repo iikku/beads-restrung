@@ -90,6 +90,7 @@ void Processor::Configure(Media media, bool mono) {
   output_limiter_.Init(1.0f / (sr * 6.0f), 0.9f);
   const int channel_ratio = mono ? 2 : 1;
   slicer_.Init(sr / float(ratio()), max_delay * channel_ratio / ratio());
+  echo_.Init(sr);
   previous_seed_button_state_ = SEED_BUTTON_STATE_LOCKED;
   reverb_.Reset(sr);
 }
@@ -171,6 +172,10 @@ void Processor::Process(
       break;
   }
   
+  // The same knob brings the delay, then the feedback of the slicer.
+  echo_.set_time(slicer_.echo_steps(), slicer_.step_duration());
+  echo_.Process(feedback, out, size);
+
   // Dry/wet balance.
   const float post_gain_dry = 0.75f;
   const float post_gain_wet = 0.75f;

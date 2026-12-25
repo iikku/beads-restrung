@@ -2,7 +2,7 @@
 
 Clocked slicer firmware for Mutable Instruments Beads, based on beads-tuneup. It records the input continuously, cuts it into sixteenths, and plays the slices back in time with a clock. Audio always plays at its original speed.
 
-The timing was checked on a module with the first version, under a light load. Glitches, reordering, modulation and long loops have only been tested on a desktop computer.
+The timing was checked on a module with the first version, under a light load. The delay, glitches, reordering, modulation and long loops have only been tested on a desktop computer.
 
 ## Clock
 
@@ -56,6 +56,32 @@ Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter settin
 - All hits stay on the clock. Stutters, chops and buzzes divide the step evenly, and replace the repeats of SHAPE.
 - They also work on the plain loop (DENSITY at noon, SIZE infinite).
 
+### Feedback
+
+FEEDBACK brings in two things, one after the other:
+
+| Position | Delay | Recorded back into the loop |
+|---|---|---|
+| Fully left | Off | Off |
+| 10 o'clock | A few repeats | Hardly anything |
+| Noon | A clear tail | About a third of the level |
+| 3 o'clock | A long tail | Almost all of it |
+| Fully right | Builds up slowly | Builds up quickly |
+
+- **The delay** repeats all that the slicer plays, in time with the clock, and rings on by itself. It never changes the recording, so while frozen the whole knob is a delay on an intact loop.
+- **The rest** is the original feedback: it is recorded, and heard again when a hit plays that part of the loop.
+- **DENSITY sets the time between the repeats,** in sixteenths:
+
+| DENSITY | Time |
+|---|---|
+| 1/64, 1/32 | 1 |
+| 1/16, 1/8, 1/4 | 3 |
+| 1/2 and slower | 4 |
+| Noon | 3 |
+| Patterns, sparse to busy | 4, then 3, then 2, then 1 |
+
+At slow tempos, it is shortened to what fits: 4 sixteenths need about 88 BPM, and 3 need about 66 BPM. Vintage goes down to about 59 and 44 BPM, with darker repeats.
+
 ### Small knobs
 
 They modulate the large knob above them, as on the original firmware. For TIME, they choose other slices, whatever its position:
@@ -74,9 +100,9 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 - **Stereo spread:** the first repeat stays in the centre, the others alternate between left and right. Fully clockwise, a quarter of the level stays on the other side. Patch both outputs to hear it.
 - **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
 - **SEED button:** with a clock patched, a press changes the glitches and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
-- **FREEZE:** keeps the recording. Feedback isn't recorded while frozen.
+- **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
-- FEEDBACK, DRY/WET, REVERB and the assignable CV work as before.
+- DRY/WET, REVERB and the assignable CV work as before.
 - **Swing:** send a swung clock to SEED.
 
 ## Not there yet

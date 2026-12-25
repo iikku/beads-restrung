@@ -139,6 +139,10 @@ class SliceSequencer {
   // Goes back to the pattern before any mutation.
   void Restore();
 
+  // Time between the repeats of the delay, in steps: the busier the rhythm, the
+  // shorter.
+  int echo_steps() const;
+
   inline int num_events() const { return num_events_; }
   // Sorted by time.
   inline const SliceEvent& event(int i) const { return event_[i]; }

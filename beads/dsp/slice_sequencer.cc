@@ -211,6 +211,15 @@ void SliceSequencer::SelectRhythm(float density) {
   }
 }
 
+int SliceSequencer::echo_steps() const {
+  const uint8_t steps[NUM_RHYTHMS] = {
+    1, 1, 3, 3, 3, 4, 4, 4,  // From 1/64 to 2/1.
+    3,  // Silence, or the plain loop.
+    4, 4, 4, 4, 3, 3, 3, 2, 2, 1, 1  // Patterns.
+  };
+  return steps[rhythm_];
+}
+
 int SliceSequencer::CountHits(int long_step) const {
   const int step = long_step % kStepsPerBar;
   if (rhythm_ == RHYTHM_SILENCE) {

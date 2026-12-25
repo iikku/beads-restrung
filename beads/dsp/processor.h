@@ -33,6 +33,7 @@
 
 #include "beads/dsp/granular_processor.h"
 #include "beads/dsp/modulated_parameter.h"
+#include "beads/dsp/fx/echo.h"
 #include "beads/dsp/fx/reverb.h"
 #include "beads/dsp/fx/wow_and_flutter.h"
 #include "beads/dsp/slicer.h"
@@ -219,6 +220,7 @@ class Processor {
   float dry_;
   float wet_;
   
+  Echo echo_;
   WowAndFlutter wow_and_flutter_;
   Reverb reverb_;
   Limiter pre_reverb_limiter_;

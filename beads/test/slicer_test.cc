@@ -1072,6 +1072,153 @@ void TestRhythms() {
   CHECK(CountEvents(&s, p, 0, 16) == 512);
 }
 
+static Echo echo;
+
+// Runs the delay alone, by blocks of 0.25ms.
+vector<float> RunEcho(float amount, double rate, double seconds,
+    float (*source)(double)) {
+  vector<float> out;
+  const int size = int(rate) / 4000;
+  for (long t = 0; t < long(seconds * rate); ) {
+    FloatFrame block[12];
+    for (int i = 0; i < size; ++i, ++t) {
+      block[i].l = source(t / rate);
+      block[i].r = -block[i].l;
+    }
+    echo.Process(amount, block, size);
+    for (int i = 0; i < size; ++i) {
+      CHECK(block[i].l == -block[i].r);
+      out.push_back(block[i].l);
+    }
+  }
+  return out;
+}
+
+float PeakIn(const vector<float>& x, double rate, double from, double to) {
+  float peak = 0.0f;
+  for (long i = long(from * rate); i < long(to * rate); ++i) {
+    peak = max(peak, fabsf(x[i]));
+  }
+  return peak;
+}
+
+float Blip(double t) {
+  return t < 0.05 ? float(0.2 * sin(t * 2 * M_PI * 440.0) *
+      sin(t / 0.05 * M_PI)) : 0.0f;
+}
+
+float Tone(double t) { return float(0.3 * sin(t * 2 * M_PI * 110.0)); }
+
+void TestEcho() {
+  test_checker.Start("TestEcho");
+  const double rates[] = { 24000.0, 32000.0, 48000.0 };
+  const float knob[] = { 0.0f, 0.3f, 0.5f, 0.8f, 1.0f };
+  for (int r = 0; r < 3; ++r) {
+    const double rate = rates[r];
+    for (int k = 0; k < 5; ++k) {
+      echo.Init(rate);
+      echo.set_time(3, 0.125f);
+      const vector<float> x = RunEcho(knob[k], rate, 12.0, &Blip);
+      float peak[31];
+      for (int i = 0; i < 31; ++i) {
+        const double start = i * 0.375;
+        peak[i] = PeakIn(x, rate, start, start + 0.055);
+        // Silence between the repeats.
+        CHECK(PeakIn(x, rate, start + 0.08, start + 0.36) < 0.02f);
+      }
+      printf("%.0f Hz, FEEDBACK %.1f: %.3f, then %.3f %.3f %.3f ... %.3f\n",
+          rate, knob[k], peak[0], peak[1], peak[2], peak[3], peak[30]);
+      CHECK(fabsf(peak[0] - 0.2f) < 0.01f);
+      if (k == 0) {
+        CHECK(peak[1] == 0.0f);
+      } else if (k < 4) {
+        for (int i = 2; i < 31; ++i) CHECK(peak[i] <= peak[i - 1]);
+        CHECK(peak[30] < (k == 3 ? 0.02f : 0.001f));
+      } else {
+        CHECK(peak[30] > peak[1] && peak[30] < 1.0f);
+      }
+    }
+    // Loud and long: bounded.
+    echo.Init(rate);
+    echo.set_time(1, 0.05f);
+    const vector<float> x = RunEcho(1.0f, rate, 30.0, &Tone);
+    CHECK(PeakIn(x, rate, 0.0, 30.0) < 1.4f);
+    // No click when the time changes, whatever it becomes.
+    float step = 0.0f;
+    for (int i = 0; i < 60; ++i) {
+      echo.set_time(1 + i % 4, 0.03f + 0.011f * float(i * 7 % 13));
+      const vector<float> y = RunEcho(0.6f, rate, 0.1, &Tone);
+      for (size_t j = i ? 1 : y.size(); j < y.size(); ++j) {
+        step = max(step, fabsf(y[j] - y[j - 1]));
+      }
+    }
+    printf("%.0f Hz: largest step %.4f\n", rate, step);
+    CHECK(step < 2.0f * 1.3f * 2.0f * float(M_PI) * 110.0f / float(rate));
+  }
+
+  // The spacing follows DENSITY and the clock.
+  const float densities[] = { 0.0f, 0.148f, 0.267f, 0.327f, 0.5f, 0.55f, 0.8f,
+      0.88f, 1.0f };
+  const int steps[] = { 1, 3, 3, 4, 3, 4, 3, 2, 1 };
+  for (int media = 0; media < 4; ++media) {
+    for (int i = 0; i < 9; ++i) {
+      Rig r(media, false, 125.0);
+      r.source = &Hits;
+      r.p.density = densities[i];
+      r.Run(1.5);
+      const float wanted = steps[i] * 0.12f * processor.echo_.sample_rate();
+      CHECK(fabsf(processor.echo_.delay() - wanted) < 6.0f);
+    }
+    // One step less when it doesn't fit.
+    Rig r(media, false, 70.0);
+    r.p.density = 0.327f;
+    r.Run(3.0);
+    const float step = 60.0f / 70.0f / 4.0f * processor.echo_.sample_rate();
+    const int expected = media == Processor::MEDIA_VINTAGE_DIGITAL ? 4 : 3;
+    CHECK(fabsf(processor.echo_.delay() - expected * step) < 12.0f);
+  }
+  {
+    // A swung clock doesn't change it on each step.
+    Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+    r.Run(1.0);
+    int changes = 0;
+    int previous = 0;
+    for (int i = 0; i < 40; ++i) {
+      r.period = i & 1 ? 4000.0 : 8000.0;
+      r.Run(0.125);
+      changes += i > 8 && processor.echo_.delay() != previous;
+      previous = processor.echo_.delay();
+    }
+    printf("Swung clock: %d changes, %d samples\n", changes, previous);
+    CHECK(changes == 0 && abs(previous - 9000) < 60);
+  }
+
+  // Frozen: the tail goes on after the last hit, and the loop is intact.
+  Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+  r.source = &Hits;
+  r.Run(5.0);
+  r.frozen = true;
+  r.feedback = 0.7f;
+  r.Run(4.0);
+  r.clock_on = false;
+  r.Run(0.5);
+  const float early = r.Peak(r.t - 9600, r.t);
+  r.Run(1.0);
+  const float later = r.Peak(r.t - 9600, r.t);
+  r.Run(6.0);
+  const float end = r.Peak(r.t - 9600, r.t);
+  printf("Tail after the clock stops: %.4f %.4f %.4f\n", early, later, end);
+  CHECK(early > 0.05f && later < early && later > 0.01f && end < 0.01f);
+  r.feedback = 0.0f;
+  r.clock_on = true;
+  r.Run(1.0);
+  const size_t first = r.pulses.size();
+  r.Run(3.0);
+  for (size_t i = first; i + 1 < r.pulses.size(); ++i) {
+    CHECK(i == first || Heard(r, i) == (Heard(r, i - 1) + 1) % 16);
+  }
+}
+
 int main() {
   InitTestFpu();
   setbuf(stdout, NULL);
@@ -1090,6 +1237,7 @@ int main() {
   TestLeak();
   TestNoClicks();
   TestFeedbackIsBounded();
+  TestEcho();
   TestFrozenWithoutClock();
   TestSlowTempo();
   TestTapTempo();

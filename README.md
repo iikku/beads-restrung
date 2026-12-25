@@ -8,6 +8,7 @@ Restrung records the input all the time, cuts it into sixteenth notes, and puts 
 - **Order:** shifted by beats, swapped, backwards, at double speed or shuffled
 - **Slices:** forwards, reversed or endless, with bounces and ratchets
 - **Glitches:** stutter, reverse, chop, cut, crush and buzz, always on the clock
+- **Feedback:** a clocked delay with a decaying tail, then the loop recording itself
 - **Loops:** up to 16 bars, as far as they fit in the memory
 - **Modulation:** each small knob is an attenuator, a random source or a slow LFO
 
@@ -25,6 +26,7 @@ Restrung replaces the original granular, delay and synth modes.
 4. Set SIZE to about 2 o'clock, where each slice lasts one sixteenth.
 5. Turn DENSITY left of noon for steady hits, or right for patterns.
 6. Turn TIME either way to change the order of the slices, and PITCH to add glitches. Press SEED for a new set, and hold it for a second to go back.
+7. Turn FEEDBACK up slowly: a delay tail comes first, then the loop starts to change.
 
 You will hear nothing while the first bar is being recorded.
 
@@ -37,6 +39,7 @@ You will hear nothing while the first bar is being recorded.
 | **SIZE** | Longer, reversed, then endless | Short blip | Longer, then endless |
 | **SHAPE** | Bounces | One hit | Ratchets, then stereo spread |
 | **PITCH** | Stutter, reverse, chop | No glitches | Cut, crush, buzz |
+| **FEEDBACK** | Off | Delay tail | Tail and loop build up |
 
 | Small knobs | Left | Right |
 |---|---|---|

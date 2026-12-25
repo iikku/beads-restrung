@@ -57,6 +57,7 @@ class Slicer {
     clock_.Init(sample_rate);
     sequencer_.Init();
     sample_rate_ = sample_rate;
+    period_[0] = period_[1] = clock_.period();
     fade_ = int(sample_rate * 0.002f);
     release_ = int(sample_rate * 0.05f);
     // The clock arrives 2.5ms late: see event_delay in beads.cc. Slices start
@@ -82,6 +83,11 @@ class Slicer {
   inline void Restore() { sequencer_.Restore(); }
   inline const SliceClock& clock() const { return clock_; }
   inline int loop() const { return loop_; }
+  inline int echo_steps() const { return sequencer_.echo_steps(); }
+  // Duration of a step in seconds. The average of two, for swung clocks.
+  inline float step_duration() const {
+    return 0.5f * (period_[0] + period_[1]) / sample_rate_;
+  }
 
   // On during the first step of each beat.
   inline bool beat() const {
@@ -222,6 +228,8 @@ class Slicer {
       slice_[recording_step_].end = position;
     }
     recording_ = !frozen_;
+    period_[1] = period_[0];
+    period_[0] = clock_.period();
     recording_step_ = clock_.step();
     recording_start_ = position;
 
@@ -480,6 +488,7 @@ class Slicer {
   SliceSequencer sequencer_;
 
   float sample_rate_;
+  float period_[2];  // Of the last two steps.
   int fade_;
   int release_;
   int pre_roll_;
