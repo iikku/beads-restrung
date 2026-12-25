@@ -48,7 +48,7 @@ const uint32_t kStorageStatusTime = 3000;
 
 /* static */
 const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
-  4000, 4000, 1500, 0x7fffffff
+  4000, 1000, 1500, 0x7fffffff
 };
 
 void Ui::Init(
@@ -229,13 +229,7 @@ void Ui::UpdateLeds() {
           leds_.set(LED_FREEZE, 0);
         }
         
-        if (seed_button_locked_) {
-          leds_.set(LED_SEED, (triangle * 3 >> 2) + 64);
-        } else {
-          leds_.set(
-              LED_SEED,
-              (seed_button_state_ || seed_led_state_) ? 255 : 0);
-        }
+        leds_.set(LED_SEED, (seed_button_state_ || seed_led_state_) ? 255 : 0);
         
         if (state.assignable_cv_destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
@@ -297,7 +291,7 @@ void Ui::FlushEvents() {
 void Ui::OnSwitchPressed(const Event& e) {
   // Combo
   //
-  // SEED + FREEZE = seed lock.
+  // SEED + FREEZE = restore the base pattern, as a long press on SEED.
   //
   if (chord_modifier(SWITCH_SEED) && e.control_id == SWITCH_FREEZE) {
     seed_button_locked_ = true;

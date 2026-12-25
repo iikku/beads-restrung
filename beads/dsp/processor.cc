@@ -34,9 +34,6 @@
 
 namespace beads {
 
-const float kDelayModeTransitionTime = 1.5f;  // seconds
-const float kDelayModeFadeTime = 0.75f;  // seconds
-
 using namespace std;
 using namespace stmlib;
 
@@ -61,9 +58,6 @@ void Processor::Init(
 #endif  // ENABLE_HARDWARE_24K
 
   Configure(MEDIA_DIGITAL, false);
-  
-  // Used for the timing of the delay to granular transition.
-  delay_mode_transition_ = -kDelayModeTransitionTime;
 }
 
 void Processor::Configure(Media media, bool mono) {
@@ -94,8 +88,9 @@ void Processor::Configure(Media media, bool mono) {
   float sr = sample_rate();
   pre_reverb_limiter_.Init(1.0f / (sr * 4.0f), 0.9f);
   output_limiter_.Init(1.0f / (sr * 6.0f), 0.9f);
-  trigger_generator_.Init(sr);
-  delay_controller_.Init(sr, max_delay * (mono ? 2 : 1));
+  const int channel_ratio = mono ? 2 : 1;
+  slicer_.Init(sr / float(ratio()), max_delay * channel_ratio / ratio());
+  previous_seed_button_state_ = SEED_BUTTON_STATE_LOCKED;
   reverb_.Reset(sr);
 }
 
@@ -103,78 +98,51 @@ void Processor::Process(
     SeedButtonState seed_button_state,
     const stmlib::GateFlags* seed_input,
     const bool* freeze,
-    const ModulatedParameter& density,
-    const Parameters& parameters,
+    const SliceParameters& parameters,
     const MixParameters& mix_parameters,
     const FloatFrame* in,
     FloatFrame* out,
     size_t size) {
-  const float delay_mode = delay_mode_transition_ > 0.0f;
-  const float threshold = delay_mode ? 0.98f : 0.99f;
-  const float direction = parameters.size.base > threshold ? 1.0f : -1.0f;
-  delay_mode_transition_ += direction * float(size) / sample_rate();
-  
-  CONSTRAIN(delay_mode_transition_,
-            -kDelayModeTransitionTime,
-            +kDelayModeTransitionTime);
-  
-  float expo_fm_amount = 20.0f * (fabsf(density.base - 0.5f) - 0.225f);
-  CONSTRAIN(expo_fm_amount, 0.0f, 1.0f);
-
-  TriggerGenerator::Output triggers_buffer[size];
-  DelayController::Output taps_buffer[size];
+  const bool external_clock = seed_input != NULL;
   bool gate_out[size];
-
-  TriggerGenerator::Output* triggers = &triggers_buffer[0];
-  DelayController::Output* taps = &taps_buffer[0];
+  bool pulse[size];
+  bool tap[size];
+  for (size_t i = 0; i < size; ++i) {
+    pulse[i] = external_clock && (seed_input[i] & GATE_FLAG_RISING);
+    tap[i] = false;
+  }
   
-  // Extract grain triggers.
-  if (delay_mode) {
-    triggers = NULL;
-    trigger_generator_.EndClockTracking();
-    delay_controller_.Render(
-        seed_button_state,
-        seed_input,
-        freeze,
-        density.base,
-        (1.0f - expo_fm_amount) * density.cv,
-        expo_fm_amount * density.cv,
-        parameters.time,
-        parameters.shape,
-        taps,
-        size);
-    for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = taps[i].gate;
+  // The SEED button taps the tempo if there is no clock to follow, or mutates
+  // the pattern. A long press restores it.
+  if (seed_button_state != previous_seed_button_state_) {
+    if (seed_button_state == SEED_BUTTON_STATE_ON) {
+      if (external_clock) {
+        slicer_.Mutate();
+      } else {
+        tap[0] = true;
+      }
+    } else if (seed_button_state == SEED_BUTTON_STATE_LOCKED) {
+      slicer_.Restore();
     }
-  } else {
-    taps = NULL;
-    trigger_generator_.Render(
-        seed_button_state,
-        seed_input,
-        density.base,
-        (1.0f - expo_fm_amount) * density.cv,
-        expo_fm_amount * density.cv,
-        triggers,
-        size);
-    for (size_t i = 0; i < size; ++i) {
-      gate_out[i] = triggers[i].gate;
-    }
+    previous_seed_button_state_ = seed_button_state;
   }
   
   FloatFrame dry_signal[size];
   
-  // Granular processing.
+  // Slicing.
   const float feedback = mix_parameters.feedback;
   switch (media_) {
     case MEDIA_DIGITAL:
       processor_digital_.Process(
-          triggers, taps, freeze, parameters, feedback, mono_, in, out, size);
+          &slicer_, parameters, external_clock, pulse, tap, freeze, feedback,
+          mono_, in, out, gate_out, size);
       copy(&in[0], &in[size], &dry_signal[0]);
       break;
     
     case MEDIA_VINTAGE_DIGITAL:
       processor_vintage_digital_.Process(
-          triggers, taps, freeze, parameters, feedback, mono_, in, out, size);
+          &slicer_, parameters, external_clock, pulse, tap, freeze, feedback,
+          mono_, in, out, gate_out, size);
       for (size_t i = 0; i < size; ++i) {
         dry_signal[i].l = static_cast<int32_t>(in[i].l * 4096.0f) / 4096.0f;
         dry_signal[i].r = static_cast<int32_t>(in[i].r * 4096.0f) / 4096.0f;
@@ -183,15 +151,15 @@ void Processor::Process(
     
     case MEDIA_CLEAN_TAPE:
       processor_clean_tape_.Process(
-          triggers, taps, freeze, parameters, feedback, mono_, in, out,
-          size);
+          &slicer_, parameters, external_clock, pulse, tap, freeze, feedback,
+          mono_, in, out, gate_out, size);
       copy(&in[0], &in[size], &dry_signal[0]);
       break;
     
     case MEDIA_DIRTY_TAPE:
       processor_dirty_tape_.Process(
-          triggers, taps, freeze, parameters, feedback, mono_, in, out,
-          size);
+          &slicer_, parameters, external_clock, pulse, tap, freeze, feedback,
+          mono_, in, out, gate_out, size);
       for (size_t i = 0; i < size; ++i) {
         dry_signal[i].l = MuLaw2Lin(
             Lin2MuLaw(
@@ -203,17 +171,12 @@ void Processor::Process(
       break;
   }
   
-  // Fade-out / Fade-in the dry signal when switching between granular and
-  // Delay mode.
-  const float wet_fade = SmoothStep(
-      std::min(1.0f, fabsf(delay_mode_transition_) / kDelayModeFadeTime));
-  
   // Dry/wet balance.
   const float post_gain_dry = 0.75f;
-  const float post_gain_wet = 1.5f;
+  const float post_gain_wet = 0.75f;
   const float dry_wet = mix_parameters.dry_wet;
   const float dry = (1.0f - dry_wet) * (1.0f + dry_wet) * post_gain_dry;
-  const float wet = dry_wet * (2.0f - dry_wet) * post_gain_wet * wet_fade;
+  const float wet = dry_wet * (2.0f - dry_wet) * post_gain_wet;
 
   stmlib::ParameterInterpolator dry_modulation(&dry_, dry, size);
   stmlib::ParameterInterpolator wet_modulation(&wet_, wet, size);

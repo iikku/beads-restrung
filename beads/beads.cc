@@ -151,7 +151,63 @@ volatile float codec_fade_gain;
 float codec_fade_previous_gain;
 
 GateFlags previous_seed;
+SliceParameters slice_parameters;
 stmlib::DelayLine<Codec::Event, 256> event_delay;
+
+// An attenurandomizer sets the depth of the CV when one is patched, and its
+// FRACTURE function then stays as it was.
+inline float ReadModulation(
+    PotsAdcChannel pot,
+    CvAdcChannel cv,
+    NormalizationDetectorChannel normalization,
+    float* function) {
+  const float value = cv_reader.pot(pot);
+  if (normalization_detector.normalized(normalization)) {
+    *function = value;
+    return 0.0f;
+  }
+  return value * cv_reader.cv(cv);
+}
+
+const SliceParameters& ReadSliceParameters() {
+  SliceParameters* p = &slice_parameters;
+
+  p->density = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
+  if (!normalization_detector.normalized(
+      NORMALIZATION_DETECTOR_CHANNEL_DENSITY_CV)) {
+    p->density += cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
+  }
+
+  p->offset = cv_reader.pot(POTS_ADC_CHANNEL_TIME) + ReadModulation(
+      POTS_ADC_CHANNEL_TIME_AMOUNT,
+      CV_ADC_CHANNEL_TIME,
+      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV,
+      &p->disorder);
+  p->size = 2.0f * (cv_reader.pot(POTS_ADC_CHANNEL_SIZE) + ReadModulation(
+      POTS_ADC_CHANNEL_SIZE_AMOUNT,
+      CV_ADC_CHANNEL_SIZE,
+      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV,
+      &p->deviation)) - 1.0f;
+  p->shape = 2.0f * (cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) + ReadModulation(
+      POTS_ADC_CHANNEL_SHAPE_AMOUNT,
+      CV_ADC_CHANNEL_SHAPE,
+      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV,
+      &p->evolution)) - 1.0f;
+  // The PITCH CV is calibrated in semitones: 5V covers one side of the knob.
+  p->fill = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f + \
+      ReadModulation(
+          POTS_ADC_CHANNEL_PITCH_AMOUNT,
+          CV_ADC_CHANNEL_PITCH,
+          NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV,
+          &p->swing) / 60.0f;
+
+  CONSTRAIN(p->density, 0.0f, 1.0f);
+  CONSTRAIN(p->offset, 0.0f, 1.0f);
+  CONSTRAIN(p->size, -1.0f, 1.0f);
+  CONSTRAIN(p->shape, -1.0f, 1.0f);
+  CONSTRAIN(p->fill, -1.0f, 1.0f);
+  return *p;
+}
 
 void Process(
     const Codec::Event* events,
@@ -195,7 +251,6 @@ void Process(
   }
   ui.set_freeze_led_state(freeze_block);
   
-  bool seed_block = false;
   GateFlags* seed_input = NULL;
   if (!normalization_detector.normalized(NORMALIZATION_DETECTOR_CHANNEL_SEED)) {
     for (size_t i = 0; i < size; ++i) {
@@ -204,13 +259,12 @@ void Process(
       Codec::Event delayed_event = event_delay.Read(size * 10);
       bool has_seed = delayed_event & Codec::EVENT_SEED;
       previous_seed = seed[i] = ExtractGateFlags(previous_seed, has_seed);
-      seed_block |= has_seed;
     }
     seed_input = seed;
   } else {
     previous_seed = GATE_FLAG_LOW;
   }
-  ui.set_seed_led_state(seed_block && !codec_transition_frames);
+  ui.set_seed_led_state(processor.beat() && !codec_transition_frames);
   ui.set_overwrite_reserve(processor.overwrite_reserve());
   
   // Conversion of input samples into floats, at 0 dB.
@@ -232,46 +286,7 @@ void Process(
     return;
   }
   
-  Parameters p;
-  p.time.base = cv_reader.pot(POTS_ADC_CHANNEL_TIME);
-  p.time.attenuverter = cv_reader.pot(POTS_ADC_CHANNEL_TIME_AMOUNT);
-  p.time.has_cv = !normalization_detector.normalized(
-      NORMALIZATION_DETECTOR_CHANNEL_TIME_CV);
-  p.time.cv = cv_reader.cv(CV_ADC_CHANNEL_TIME);
-  
-  p.size.base = cv_reader.pot(POTS_ADC_CHANNEL_SIZE);
-  p.size.attenuverter = cv_reader.pot(POTS_ADC_CHANNEL_SIZE_AMOUNT);
-  p.size.has_cv = !normalization_detector.normalized(
-      NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV);
-  p.size.cv = cv_reader.cv(CV_ADC_CHANNEL_SIZE);
-
-  p.shape.base = cv_reader.pot(POTS_ADC_CHANNEL_SHAPE);
-  p.shape.attenuverter = cv_reader.pot(POTS_ADC_CHANNEL_SHAPE_AMOUNT);
-  p.shape.has_cv = !normalization_detector.normalized(
-      NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV);
-  p.shape.cv = cv_reader.cv(CV_ADC_CHANNEL_SHAPE);
-  
-  p.pitch.base = cv_reader.pot(POTS_ADC_CHANNEL_PITCH);
-  p.pitch.attenuverter = cv_reader.pot(POTS_ADC_CHANNEL_PITCH_AMOUNT);
-  p.pitch.has_cv = !normalization_detector.normalized(
-      NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV);
-  p.pitch.cv = cv_reader.cv(CV_ADC_CHANNEL_PITCH);
-  
-#ifdef ENABLE_ADVANCED_FEATURES
-  p.monophonic_mode = settings.state().monophonic_mode;
-#else
-  p.monophonic_mode = false;
-#endif  // ENABLE_ADVANCED_FEATURES
-
-  ModulatedParameter d;
-  d.base = cv_reader.pot(POTS_ADC_CHANNEL_DENSITY);
-  d.cv = cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
-  if (normalization_detector.normalized(
-      NORMALIZATION_DETECTOR_CHANNEL_DENSITY_CV)) {
-    // Avoid small but annoying modulation due to noise on the density
-    // CV input.
-    d.cv = 0.0f;
-  }
+  const SliceParameters& p = ReadSliceParameters();
 
   float mix_parameter[Ui::MIX_PARAMETER_LAST];
   for (int i = 0; i < Ui::MIX_PARAMETER_LAST; ++i) {
@@ -303,7 +318,7 @@ void Process(
     dwt_calibration::PrepareSynthetic(
         processor, delay_buffer_1, sizeof(delay_buffer_1),
         delay_buffer_2, sizeof(delay_buffer_2), reverb_buffer,
-        p, d, m, seed_button_state, seed_input, seed,
+        slice_parameters, m, seed_button_state, seed_input, seed,
         freeze, float_in, size, calibration_callback);
   }
 #endif  // DWT_CALIBRATION
@@ -321,7 +336,6 @@ void Process(
   } else if (codec_fade_gain < 1.0f) {
     codec_fade_gain = min(1.0f, codec_fade_gain + kCodecFadeStep);
   }
-  processor.LimitGrainInterval();
 #ifdef DWT_CALIBRATION
   const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
@@ -329,7 +343,7 @@ void Process(
       seed_button_state,
       seed_input,
       freeze,
-      d, p, m,
+      p, m,
       float_in,
       float_out, size);
 #ifdef DWT_CALIBRATION

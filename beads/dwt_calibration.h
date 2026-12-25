@@ -189,9 +189,7 @@ const unsigned kDelayBufferHalf = 262144;
 const unsigned kReverbBufferSize = 32768;
 
 const float kSyntheticMidpoint = 0.5f;
-const float kSyntheticSize = 0.85f;
-const float kSyntheticPitch = 24.0f;
-const float kSyntheticDensity = 0.95f;
+const unsigned kSyntheticClockBlocks = 200;  // 300 BPM
 const float kSyntheticMix = 0.8f;
 const float kSyntheticReverb = 0.7f;
 
@@ -199,7 +197,7 @@ inline void PrepareSynthetic(
     Processor& processor, uint8_t* delay_buffer_1, size_t delay_buffer_1_size,
     uint8_t* delay_buffer_2, size_t delay_buffer_2_size,
     uint16_t* reverb_buffer,
-    Parameters& p, ModulatedParameter& d,
+    SliceParameters& p,
     Processor::MixParameters& m, SeedButtonState& seed_button_state,
     stmlib::GateFlags*& seed_input, stmlib::GateFlags* seed, bool* freeze,
     FloatFrame* float_in, size_t size, Callback& callback) {
@@ -216,13 +214,16 @@ inline void PrepareSynthetic(
     processor.Configure(Processor::MEDIA_DIGITAL, false);
     stmlib::Random::Seed(kStimulusSeed);
   }
-  p = Parameters();
-  p.time.base = kSyntheticMidpoint;
-  p.size.base = kSyntheticSize;
-  p.shape.base = kSyntheticMidpoint;
-  p.pitch.base = kSyntheticPitch;
-  d.base = kSyntheticDensity;
-  d.cv = 0.0f;
+  // Rolls of 8 on each step, as long as possible, with all variations.
+  p.density = 1.0f;
+  p.offset = kSyntheticMidpoint;
+  p.size = 1.0f;
+  p.shape = 1.0f;
+  p.fill = 0.0f;
+  p.disorder = 1.0f;
+  p.deviation = 1.0f;
+  p.swing = 1.0f;
+  p.evolution = 1.0f;
   m.feedback = kSyntheticMix;
   m.dry_wet = kSyntheticMix;
   m.reverb_amount = kSyntheticReverb;
@@ -234,12 +235,11 @@ inline void PrepareSynthetic(
         % kStimulusPeriod) - kStimulusOffset) / kStimulusScale;
     float_in[i].r = float(int((block * size + i) * kRightMultiplier
         % kStimulusPeriod) - kStimulusOffset) / kStimulusScale;
-    seed[i] = i == 0
+    seed[i] = i == 0 && block % kSyntheticClockBlocks == 0
         ? stmlib::GateFlags(stmlib::GATE_FLAG_RISING | stmlib::GATE_FLAG_HIGH)
         : stmlib::GATE_FLAG_LOW;
     freeze[i] = false;
   }
-  processor.PrepareCalibration(block);
   callback.Preparation(Read() - preparation_start);
 }
 

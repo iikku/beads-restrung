@@ -22,8 +22,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// FRACTURE: fixed input gain, no wavetable synth, lower grain limit. Runs the
-// firmware entry point on the host hardware stubs.
+// FRACTURE: fixed input gain, no wavetable synth, and the slicer's controls.
+// Runs the firmware entry point on the host hardware stubs.
 
 #include "beads/test/test_fpu.h"
 
@@ -79,6 +79,7 @@ extern Settings settings;
 extern Ui ui;
 extern int codec_transition_frames;
 extern volatile bool ready;
+extern SliceParameters slice_parameters;
 void Init();
 void MonitorStateChange();
 extern "C" void SysTick_Handler();
@@ -94,12 +95,15 @@ void PowerOnObject(T* object) {
 struct Module {
   bool left;
   bool right;
+  bool seed_patched;
+  bool cv_patched;
   float level;
   Codec::Frame out[kMaxCodecBlockSize];
   int32_t peak;
 
   Module(uint8_t media, uint8_t stored_gain)
-      : left(false), right(false), level(0.0f), peak(0) {
+      : left(false), right(false), seed_patched(false), cv_patched(false),
+        level(0.0f), peak(0) {
     TestFlashRepairAll();
     memset(reinterpret_cast<void*>(0x08100000), 255, 0x100000);
     PowerOnObject(&settings);
@@ -113,6 +117,10 @@ struct Module {
     PotsAdc::values_[POTS_ADC_CHANNEL_FEEDBACK] = 0;
     PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 0;
     PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 0;
+    PowerCycle();
+  }
+
+  void PowerCycle() {
     ready = false;
     PowerOnObject(&background_buffer_backup);
     PowerOnObject(&codec);
@@ -147,13 +155,15 @@ struct Module {
     Codec::Event events[kMaxCodecBlockSize];
     // Open jacks read the normalization probe.
     for (int i = 0; i < CV_ADC_CHANNEL_LAST; ++i) {
-      CvAdc::values_[i] = test_probe ? 16000 : 32768;
+      CvAdc::values_[i] = test_probe && !cv_patched ? 16000 : 32768;
     }
     const int32_t probe = test_probe ? 1 : -1;
     for (size_t i = 0; i < codec.block_size_; ++i) {
       in[i].l = left ? int32_t(level * 2147483648.0f) : probe;
       in[i].r = right ? int32_t(level * 2147483648.0f) : probe;
-      events[i] = Codec::Event((test_probe ? Codec::EVENT_SEED : 0) | \
+      events[i] = Codec::Event(
+          ((seed_patched ? test_seed_input : test_probe)
+              ? Codec::EVENT_SEED : 0) | \
           (test_freeze_input ? Codec::EVENT_FREEZE : 0));
     }
     if (codec.callback_) {
@@ -226,7 +236,7 @@ void TestStoredGainIgnored() {
 void TestNothingPatched() {
   test_checker.Start("TestNothingPatched");
   Module m(3, 0);
-  // Grains at a high rate, fully wet, with reverb: the synth would be heard.
+  // Slices at a high rate, fully wet, with reverb: the synth would be heard.
   PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 60000;
   PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
   PotsAdc::values_[POTS_ADC_CHANNEL_REVERB] = 32768;
@@ -304,59 +314,81 @@ void TestQualityButton() {
   CHECK(settings.state().media == 2 && processor.media() == 2);
 }
 
-void TestGrainLimit() {
-  test_checker.Start("TestGrainLimit");
-  static uint8_t buffer_1[512 * 1024];
-  static uint8_t buffer_2[256 * 1024];
-  static uint16_t reverb[32768];
-  static Processor p;
-  uint8_t* buffers[] = { buffer_1, buffer_1 + 256 * 1024, buffer_2 };
+// From the jacks and knobs to the slicer.
+void TestClockAndControls() {
+  test_checker.Start("TestClockAndControls");
+  Module m(3, 0);
+  m.left = m.right = true;
+  m.level = 0.1f;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 6000;
+  PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 40000;
+  m.Run(1000);
+  // Nothing in SEED: 120 BPM.
+  const SliceClock& clock = processor.slicer_.clock();
+  CHECK(clock.running() && fabsf(clock.period() - 6000.0f) < 1.0f);
+  CHECK(fabsf(slice_parameters.size - (2.0f * 40000 / 65536 - 1.0f)) < 0.01f);
+  CHECK(fabsf(slice_parameters.fill) < 0.01f);
+  CHECK(fabsf(slice_parameters.swing) < 0.01f);
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 65535;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 65535;
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME_AMOUNT] = 0;
+  m.Run(100);
+  CHECK(slice_parameters.fill > 0.99f && slice_parameters.swing > 0.95f);
+  CHECK(slice_parameters.disorder < -0.95f);
+
+  // A clock, 100ms per step.
+  m.seed_patched = true;
+  m.Run(500);
+  CHECK(!clock.running());
+  bool led = false;
+  int changes = 0;
+  for (int i = 0; i < 40; ++i) {
+    test_seed_input = true;
+    m.Run(10);
+    test_seed_input = false;
+    m.Run(90);
+    changes += led != processor.beat();
+    led = processor.beat();
+  }
+  CHECK(clock.running() && fabsf(clock.period() - 4800.0f) < 1.0f);
+  CHECK(changes == 20);
+  // SEED mutates the pattern; a long press restores it.
+  m.Press(SWITCH_SEED, 50);
+  CHECK(processor.slicer_.sequencer_.generation_[3] == 1);
+  m.Press(SWITCH_SEED, 1500);
+  CHECK(processor.slicer_.sequencer_.generation_[3] == 0);
+
+  // Patched CVs: the attenurandomizer is their depth, and its function stays.
+  m.cv_patched = true;
+  m.Run(1000);
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME_AMOUNT] = 65535;
+  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 32768;
+  m.Run(200);
+  CHECK(slice_parameters.disorder < -0.95f && slice_parameters.swing > 0.95f);
+}
+
+// A recording frozen at power-off is cut into slices at power-up.
+void TestRestoredRecording() {
+  test_checker.Start("TestRestoredRecording");
   for (int media = 0; media < 4; ++media) {
-    p.Init(buffers, reverb);
-    p.Configure(Processor::Media(media), false);
-    const int size = int(p.sample_rate()) / 4000;
-    int most = 0;
-    bool finite = true;
-    for (int block = 0; block < 4000 * 12; ++block) {
-      Parameters parameters;
-      memset(static_cast<void*>(&parameters), 0, sizeof(parameters));
-      parameters.size.base = 0.92f;
-      parameters.time.base = 0.4f;
-      parameters.shape.base = 0.5f;
-      parameters.pitch.base = 24.0f;
-      ModulatedParameter density;
-      density.base = 0.98f;
-      density.cv = 0.0f;
-      Processor::MixParameters mix;
-      mix.feedback = 0.5f;
-      mix.dry_wet = 1.0f;
-      mix.reverb_amount = 0.5f;
-      mix.output_gate = false;
-      FloatFrame in[24];
-      FloatFrame out[24];
-      bool freeze[24];
-      for (int i = 0; i < size; ++i) {
-        in[i].l = in[i].r = 0.5f * sinf(float(block * size + i) * 0.03f);
-        freeze[i] = false;
-      }
-      p.Process(SEED_BUTTON_STATE_LOCKED, NULL, freeze, density, parameters,
-          mix, in, out, size);
-      for (int i = 0; i < size; ++i) {
-        finite = finite && std::isfinite(out[i].l) && std::isfinite(out[i].r);
-      }
-      const int active =
-          media == Processor::MEDIA_DIGITAL
-              ? p.processor_digital_.granular_player_.CountActiveGrains()
-          : media == Processor::MEDIA_VINTAGE_DIGITAL
-              ? p.processor_vintage_digital_.granular_player_.CountActiveGrains()
-          : media == Processor::MEDIA_CLEAN_TAPE
-              ? p.processor_clean_tape_.granular_player_.CountActiveGrains()
-              : p.processor_dirty_tape_.granular_player_.CountActiveGrains();
-      most = std::max(most, active);
-    }
-    printf("Quality %d: at most %d grains\n", media, most);
-    CHECK(finite);
-    CHECK(most > kMaxNumGrains - 4 && most <= kMaxNumGrains);
+    Module m(media, 0);
+    PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 6000;
+    PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 40000;
+    PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
+    m.left = m.right = true;
+    m.level = 0.3f;
+    m.Run(5000);
+    m.Press(SWITCH_FREEZE, 50);
+    m.Run(40000);
+    CHECK(!background_buffer_backup.saving());
+    CHECK(settings.state().frozen);
+    m.PowerCycle();
+    m.left = m.right = false;
+    m.Run(3000);
+    CHECK(ui.freeze_led_state());
+    m.peak = 0;
+    m.Run(1000);
+    CHECK(m.peak > 200000000);
   }
 }
 
@@ -371,7 +403,8 @@ int main() {
   TestNothingPatched();
   TestUnplugging();
   TestQualityButton();
-  TestGrainLimit();
+  TestClockAndControls();
+  TestRestoredRecording();
   printf("%d failures\n", test_checker.failures());
   return test_checker.failures() ? 1 : 0;
 }

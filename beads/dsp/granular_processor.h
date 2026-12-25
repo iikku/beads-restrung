@@ -36,7 +36,7 @@
 
 #include "beads/dsp/delay_granular_player.h"
 #include "beads/dsp/limiter.h"
-#include "beads/dsp/multitap_delay.h"
+#include "beads/dsp/slicer.h"
 #include "beads/dsp/sample_rate_conversion_filters.h"
 
 namespace beads {
@@ -54,13 +54,8 @@ class GranularProcessor {
     stereo_delay_line_.Init(buffers);
 
     dummy_granular_player_.Init(sample_rate);
-    granular_player_.Init(sample_rate);
-    multitap_delay_.Init(sample_rate);
     
     feedback_ = 0.0f;
-    shape_ = 0.0f;
-    speed_ = 0.0f;
-    bandwidth_ = 0.0f;
     previous_sample_ = 0.0f;
     
     for (size_t i = 0; i < 2; ++i) {
@@ -72,15 +67,12 @@ class GranularProcessor {
       src_up_[i].Init();
     }
     
-    pitch_modulation_.Init(0.2f / sample_rate);
     input_limiter_.Init(1.0f / sample_rate, 0.95f);
   }
   
   inline void Reset() {
     mono_delay_line_.Reset();
     stereo_delay_line_.Reset();
-    granular_player_.Reset();
-    multitap_delay_.Reset();
   }
   
   inline int max_delay_times_ratio() const {
@@ -156,38 +148,40 @@ class GranularProcessor {
     }
   }
   
+  // clock and tap hold a true value for the samples on which a clock pulse, or
+  // a press on the SEED button, occurs.
   inline void Process(
-      const TriggerGenerator::Output* triggers,
-      const DelayController::Output* taps,
+      Slicer* slicer,
+      const SliceParameters& parameters,
+      bool external_clock,
+      const bool* pulse,
+      const bool* tap,
       const bool* freeze,
-      const Parameters& parameters,
       const float feedback,
       const bool mono,
       const FloatFrame* in,
       FloatFrame* out,
+      bool* gate,
       size_t size) {
     if (ratio == 1) {
       ProcessInternal(
-          triggers, taps, freeze, parameters, feedback, mono, in, out, size);
+          slicer, parameters, external_clock, pulse, tap, freeze, feedback,
+          mono, in, out, gate, size);
     } else {
       size_t d_size = size / size_t(ratio);
 
+      bool d_pulse[d_size];
+      bool d_tap[d_size];
       bool d_freeze[d_size];
-      TriggerGenerator::Output d_triggers[d_size];
-      DelayController::Output d_taps[d_size];
+      bool d_gate[d_size];
       FloatFrame d_in[d_size];
       FloatFrame d_out[d_size];
       float downsampled[d_size];
       float upsampled[size];
 
+      DownsampleGate(pulse, d_pulse, size);
+      DownsampleGate(tap, d_tap, size);
       DownsampleGate(freeze, d_freeze, size);
-      
-      if (triggers) {
-        DownsampleTriggers(triggers, d_triggers, size);
-      }
-      if (taps) {
-        DownsampleTaps(taps, d_taps, size);
-      }
       
       for (size_t channel = 0; channel < 2; ++channel) {
         for (size_t i = 0; i < size; ++i) {
@@ -200,11 +194,8 @@ class GranularProcessor {
       }
 
       ProcessInternal(
-          triggers ? d_triggers : NULL,
-          taps ? d_taps : NULL,
-          d_freeze,
-          parameters, feedback,
-          mono, d_in, d_out, d_size);
+          slicer, parameters, external_clock, d_pulse, d_tap, d_freeze,
+          feedback, mono, d_in, d_out, d_gate, d_size);
       
       for (size_t channel = 0; channel < 2; ++channel) {
         for (size_t i = 0; i < d_size; ++i) {
@@ -215,19 +206,12 @@ class GranularProcessor {
           *(&(out[i].l) + channel) = upsampled[i];
         }
       }
+      for (size_t i = 0; i < size; ++i) {
+        gate[i] = d_gate[i / size_t(ratio)];
+      }
     }
   }
   
-  inline void LimitGrainInterval() {
-    granular_player_.LimitInterval();
-  }
-
-#ifdef DWT_CALIBRATION
-  void PrepareCalibration(unsigned block) {
-    granular_player_.PrepareCalibration(&stereo_delay_line_, block);
-  }
-#endif  // DWT_CALIBRATION
-
  private:
   inline void DownsampleGate(const bool* in, bool* out, size_t size) {
     for (size_t i = 0; i < size / ratio; ++i) {
@@ -241,89 +225,48 @@ class GranularProcessor {
     }
   }
   
-  inline void DownsampleTaps(
-      const DelayController::Output* in,
-      DelayController::Output* out,
-      size_t size) {
-    for (size_t i = 0; i < size; i += ratio) {
-      for (size_t j = 0; j < DelayController::NUM_TAPS; ++j) {
-        out->tap[j].delay = in[i].tap[j].delay / ratio;
-        out->tap[j].gain = in[i].tap[j].gain;
-      }
-      ++out;
-    }
-  }
-  
-  inline void DownsampleTriggers(
-      const TriggerGenerator::Output* in,
-      TriggerGenerator::Output* out,
-      size_t size) {
-    float inv_ratio = 1.0f / static_cast<float>(ratio);
-    for (size_t i = 0; i < size / ratio; ++i) {
-      out->regularity = in->regularity;
-
-      bool has_trigger = false;
-      float fractional_sample = 0.0f;
-      bool gate = false;
-      for (size_t j = 0; j < ratio; ++j) {
-        if (in->trigger && !has_trigger) {
-          has_trigger = true;
-          fractional_sample = (in->fractional_sample + float(j)) * inv_ratio;
-        }
-        gate |= in->gate;
-        ++in;
-      }
-      out->trigger = has_trigger;
-      out->gate = gate;
-      out->fractional_sample = fractional_sample;
-      ++out;
-    }
-  }
-
   inline void ProcessInternal(
-      const TriggerGenerator::Output* triggers,
-      const DelayController::Output* taps,
+      Slicer* slicer,
+      const SliceParameters& parameters,
+      bool external_clock,
+      const bool* pulse,
+      const bool* tap,
       const bool* freeze,
-      const Parameters& parameters,
       const float feedback,
       const bool mono,
       const FloatFrame* in,
       FloatFrame* out,
+      bool* gate,
       size_t size) {
     if (mono) {
-      ProcessInternal<true>(
-          triggers, taps, freeze, parameters, feedback, in, out, size);
+      ProcessInternal(
+          &mono_delay_line_, slicer, parameters, external_clock, pulse, tap,
+          freeze, feedback, in, out, gate, size);
     } else {
-      ProcessInternal<false>(
-          triggers, taps, freeze, parameters, feedback, in, out, size);
+      ProcessInternal(
+          &stereo_delay_line_, slicer, parameters, external_clock, pulse, tap,
+          freeze, feedback, in, out, gate, size);
     }
   }
 
-  template<bool mono>
+  template<typename DelayLineType>
   inline void ProcessInternal(
-      const TriggerGenerator::Output* triggers,
-      const DelayController::Output* taps,
+      DelayLineType* delay_line,
+      Slicer* slicer,
+      const SliceParameters& parameters,
+      bool external_clock,
+      const bool* pulse,
+      const bool* tap,
       const bool* freeze,
-      const Parameters& parameters,
       const float feedback,
       const FloatFrame* in,
       FloatFrame* out,
+      bool* gate,
       size_t size) {
-    // Rounded separately: identical results on every GCC version.
-    const volatile float speed = stmlib::SemitonesToRatio(
-        parameters.pitch.value(&pitch_modulation_, size, 24.0f, false));
-
-    float bandwidth = 0.5f * (1.0f + parameters.size.attenuverter) + \
-        (parameters.size.has_cv ? parameters.size.cv : 0.0f);
-    CONSTRAIN(bandwidth, 0.0f, 1.0f)
-
-    stmlib::ParameterInterpolator bandwidth_modulation(
-        &bandwidth_, bandwidth, size);
     stmlib::ParameterInterpolator feedback_modulation(
         &feedback_, feedback, size);
-    stmlib::ParameterInterpolator speed_modulation(&speed_, speed, size);
     
-    const float max_feedback_gain = taps ? 1.5f : 3.0f;
+    const float max_feedback_gain = 1.5f;
 
     const float lp_coefficients[RESOLUTION_LAST] = { 0.75f, 0.9f, 0.999f };
     const float soft_limit_gains[RESOLUTION_LAST] = { 1.75f, 1.3f, 0.0f };
@@ -353,41 +296,9 @@ class GranularProcessor {
 
       out->l = 0.0f;
       out->r = 0.0f;
-      if (mono) {
-        mono_delay_line_.Write(s, *freeze);
-        if (triggers) {
-          granular_player_.Render(
-              &mono_delay_line_,
-              *triggers,
-              parameters,
-              out);
-        }
-        if (taps) {
-          multitap_delay_.Render(
-              &mono_delay_line_,
-              *taps,
-              speed_modulation.Next(),
-              bandwidth_modulation.Next(),
-              out);
-        }
-      } else {
-        stereo_delay_line_.Write(s, *freeze);
-        if (triggers) {
-          granular_player_.Render(
-              &stereo_delay_line_,
-              *triggers,
-              parameters,
-              out);
-        }
-        if (taps) {
-          multitap_delay_.Render(
-              &stereo_delay_line_,
-              *taps,
-              speed_modulation.Next(),
-              bandwidth_modulation.Next(),
-              out);
-        }
-      }
+      delay_line->Write(s, *freeze);
+      *gate = slicer->Render(
+          delay_line, parameters, *freeze, external_clock, *pulse, *tap, out);
       
       ONE_POLE(
           previous_sample_.l,
@@ -400,22 +311,16 @@ class GranularProcessor {
               out->r),
           lp_coefficient);
 
-      if (triggers) {
-        ++triggers;
-      }
-      if (taps) {
-        ++taps;
-      }
-
+      ++pulse;
+      ++tap;
       ++freeze;
       ++in;
       ++out;
+      ++gate;
     }
   }
       
   DelayGranularPlayer dummy_granular_player_;
-  DelayGranularPlayer granular_player_;
-  MultitapDelay multitap_delay_;
   
   DelayLine<resolution, max_delay, 2> stereo_delay_line_;
   DelayLine<resolution, max_delay * 2, 1> mono_delay_line_;
@@ -424,14 +329,9 @@ class GranularProcessor {
   stmlib::SampleRateConverter<stmlib::SRC_UP, ratio, 48> src_up_[2];
   
   float feedback_;
-  float shape_;
-  float speed_;
-  float bandwidth_;
   FloatFrame previous_sample_;
   
   stmlib::Svf dc_blocker_[2];
-  
-  RandomWalkModulation pitch_modulation_;
   
   Limiter input_limiter_;
     

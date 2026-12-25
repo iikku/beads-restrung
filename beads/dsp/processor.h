@@ -35,6 +35,7 @@
 #include "beads/dsp/modulated_parameter.h"
 #include "beads/dsp/fx/reverb.h"
 #include "beads/dsp/fx/wow_and_flutter.h"
+#include "beads/dsp/slicer.h"
 
 // Setting this flag slows down the codec to 24kHz for the MEDIA_DIRTY_TAPE
 // setting. The codec becomes very hissy at this sample rate, but this has
@@ -170,30 +171,18 @@ class Processor {
     processor_vintage_digital_.WasteCPUCycles(size);
   }
 
+  // On during the first step of each beat of the clock.
+  inline bool beat() const { return slicer_.beat(); }
+
   void Process(
       SeedButtonState seed_button_state,
       const stmlib::GateFlags* seed_input,
       const bool* freeze,
-      const ModulatedParameter& density,
-      const Parameters& parameters,
+      const SliceParameters& parameters,
       const MixParameters& mix_parameters,
       const FloatFrame* in,
       FloatFrame* out,
       size_t size);
-  
-  // Once per block, so hours without a grain never overflow its interval.
-  inline void LimitGrainInterval() {
-    processor_digital_.LimitGrainInterval();
-    processor_vintage_digital_.LimitGrainInterval();
-    processor_clean_tape_.LimitGrainInterval();
-    processor_dirty_tape_.LimitGrainInterval();
-  }
-
-#ifdef DWT_CALIBRATION
-  void PrepareCalibration(unsigned block) {
-    processor_digital_.PrepareCalibration(block);
-  }
-#endif  // DWT_CALIBRATION
 
  private:
   GranularProcessor<
@@ -220,15 +209,13 @@ class Processor {
       2> processor_dirty_tape_;
 #endif  // ENABLE_HARDWARE_24K
 
-  TriggerGenerator trigger_generator_;
-  DelayController delay_controller_;
+  Slicer slicer_;
+  SeedButtonState previous_seed_button_state_;
   
   Media media_;
   bool process_dry_;
   bool mono_;
   
-  float delay_mode_transition_;
-
   float dry_;
   float wet_;
   

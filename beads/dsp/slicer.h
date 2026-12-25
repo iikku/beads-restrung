@@ -1,0 +1,408 @@
+// Copyright 2026 FRACTURE contributors.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+// 
+// See http://creativecommons.org/licenses/MIT/ for more information.
+//
+// -----------------------------------------------------------------------------
+//
+// -----------------------------------------------------------------------------
+//
+// Clocked slicer. Keeps track of where each step was recorded in the delay
+// line, and plays back the slices picked by the sequencer. Audio is always
+// read at its original speed.
+
+#ifndef BEADS_DSP_SLICER_H_
+#define BEADS_DSP_SLICER_H_
+
+#include "stmlib/stmlib.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "beads/dsp/delay_line.h"
+#include "beads/dsp/frame.h"
+#include "beads/dsp/slice_clock.h"
+#include "beads/dsp/slice_sequencer.h"
+
+namespace beads {
+
+const int kLoopSteps = kStepsPerBar;
+
+class Slicer {
+ public:
+  Slicer() { }
+  ~Slicer() { }
+
+  // capacity is the size of the delay line, in samples.
+  void Init(float sample_rate, int capacity) {
+    clock_.Init(sample_rate);
+    sequencer_.Init();
+    fade_ = int(sample_rate * 0.002f);
+    release_ = int(sample_rate * 0.05f);
+    // The clock arrives 2.5ms late: see event_delay in beads.cc. Slices start
+    // early enough for attacks to be played in full, after the fade-in.
+    pre_roll_ = int(sample_rate * 0.0025f) + fade_;
+    gate_duration_ = int(sample_rate * 0.005f);
+    capacity_ = capacity;
+    written_ = 0;
+    frozen_ = false;
+    recording_ = false;
+    recording_step_ = 0;
+    recording_start_ = 0;
+    loop_ = kLoopSteps;
+    next_event_ = 0;
+    gate_ = 0;
+    std::fill(&slice_[0], &slice_[kStepsPerPhrase], Slice());
+    std::fill(&voice_[0], &voice_[NUM_VOICES], Voice());
+  }
+
+  inline void Mutate() { sequencer_.Mutate(); }
+  inline void Restore() { sequencer_.Restore(); }
+  inline const SliceClock& clock() const { return clock_; }
+  inline int loop() const { return loop_; }
+
+  // On during the first step of each beat.
+  inline bool beat() const {
+    return clock_.running() && clock_.step() % kStepsPerBeat == 0;
+  }
+
+  // Called for each sample, after it has been written. Returns the state of
+  // the gate output.
+  template<typename DelayLineType>
+  inline bool Render(
+      const DelayLineType* delay_line,
+      const SliceParameters& p,
+      bool frozen,
+      bool external_clock,
+      bool pulse,
+      bool tap,
+      FloatFrame* out) {
+    if (!frozen) {
+      ++written_;
+    }
+    if (frozen != frozen_) {
+      // The step during which FREEZE changes is incomplete.
+      recording_ = false;
+      frozen_ = frozen;
+    }
+    const bool was_running = clock_.running();
+    if (clock_.Tick(external_clock, pulse, tap)) {
+      StartStep(p);
+    } else if (was_running && !clock_.running()) {
+      next_event_ = sequencer_.num_events();
+      Release(release_);
+    }
+
+    while (next_event_ < sequencer_.num_events() &&
+           clock_.elapsed() >=
+              sequencer_.event(next_event_).time * clock_.period()) {
+      StartEvent(sequencer_.event(next_event_), p.shape);
+      ++next_event_;
+    }
+
+    for (int i = 0; i < NUM_VOICES; ++i) {
+      if (voice_[i].active) {
+        RenderVoice(delay_line, i, out);
+      }
+    }
+    if (gate_) {
+      --gate_;
+    }
+    return gate_ != 0;
+  }
+
+ private:
+  enum { NUM_VOICES = 8 };
+
+  // Positions are numbers of samples written since Init(), so that those of a
+  // restored recording are negative.
+  struct Slice {
+    Slice() : start(0), end(0) { }
+    int64_t start;
+    int64_t end;
+  };
+
+  struct Voice {
+    Voice() : active(false), position(0), direction(1), duration(0), gain(0.0f),
+        gain_increment(0.0f), envelope(0.0f), decay(1.0f), next_slice(-1),
+        next_steps(0.0f), next_duration(0) { }
+    bool active;
+    int64_t position;
+    int direction;
+    int duration;  // In samples, until the fade-out.
+    float gain;
+    float gain_increment;
+    float envelope;
+    float decay;
+    // What to play when the end of the recording has been reached.
+    int next_slice;
+    float next_steps;
+    int next_duration;
+  };
+
+  inline bool Available(const Slice& s) const {
+    return s.end > s.start && written_ - s.start < capacity_ - 2 * fade_;
+  }
+
+  inline bool AnyAvailable() const {
+    for (int i = 0; i < kStepsPerPhrase; ++i) {
+      if (Available(slice_[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The most recent recording of a step of the loop.
+  inline const Slice* Find(int index) const {
+    const Slice* found = NULL;
+    for (int i = index; i < kStepsPerPhrase; i += loop_) {
+      const Slice* s = &slice_[i];
+      if (Available(*s) && (!found || s->start > found->start)) {
+        found = s;
+      }
+    }
+    return found;
+  }
+
+  inline void StartStep(const SliceParameters& p) {
+    const int64_t position = written_ - pre_roll_;
+    if (recording_ && !clock_.restarted()) {
+      slice_[recording_step_].start = recording_start_;
+      slice_[recording_step_].end = position;
+    }
+    recording_ = !frozen_;
+    recording_step_ = clock_.step();
+    recording_start_ = position;
+
+    if (!frozen_) {
+      // The oldest slice of the loop must still be there when it is played.
+      loop_ = kLoopSteps;
+      while (loop_ > 1 && float(loop_ + 2) * clock_.period() >
+          float(capacity_ - 2 * fade_)) {
+        loop_ >>= 1;
+      }
+    } else if (!AnyAvailable() && clock_.period_known()) {
+      MapRecording();
+    }
+    sequencer_.StartStep(clock_.step(), loop_, clock_.restarted(), p);
+    next_event_ = 0;
+  }
+
+  // A recording made without clock, or restored at power-up: cut its end into
+  // slices at the current tempo.
+  inline void MapRecording() {
+    const int length = int(clock_.period() + 0.5f);
+    loop_ = kLoopSteps;
+    while (loop_ > 1 && loop_ * length >= capacity_ - 2 * fade_) {
+      loop_ >>= 1;
+    }
+    for (int i = 0; i < loop_; ++i) {
+      // The end leaves room for a fade-out.
+      slice_[i].start = written_ - pre_roll_ - int64_t(loop_ - i) * length;
+      slice_[i].end = slice_[i].start + length;
+    }
+  }
+
+  inline void Release(int duration) {
+    for (int i = 0; i < NUM_VOICES; ++i) {
+      FadeOut(&voice_[i], duration);
+    }
+  }
+
+  inline void FadeOut(Voice* v, int duration) {
+    v->next_slice = -1;
+    if (v->active) {
+      const float increment = -1.0f / float(duration);
+      v->gain_increment = std::min(v->gain_increment, increment);
+      v->duration = 0;
+    }
+  }
+
+  inline void StartEvent(const SliceEvent& e, float shape) {
+    if (!Find(e.slice)) {
+      return;
+    }
+    Release(fade_);
+    gate_ = gate_duration_;
+    float decay = 1.0f;
+    if (shape < -0.05f) {
+      // Time constant: from 4 steps to 1/16 of a step.
+      const float amount = std::min((-shape - 0.05f) / 0.95f, 1.0f);
+      decay = 1.0f - 1.0f / (clock_.period() * \
+          stmlib::SemitonesToRatio(12.0f * (2.0f - 6.0f * amount)));
+    }
+    StartVoice(e.slice, e.start, e.duration, INT32_MAX, e.reverse, 1.0f, decay);
+  }
+
+  // duration is in samples, and limits the time spent on the given number of
+  // steps when they were recorded at a slower tempo.
+  inline void StartVoice(
+      int slice,
+      float start,
+      float steps,
+      int duration,
+      bool reverse,
+      float envelope,
+      float decay) {
+    const Slice* s = Find(slice);
+    if (!s) {
+      return;
+    }
+    if (duration == INT32_MAX) {
+      duration = int(steps * clock_.period());
+    }
+    // Pick the voice closest to its end.
+    Voice* v = &voice_[0];
+    for (int i = 0; i < NUM_VOICES; ++i) {
+      if (!voice_[i].active) {
+        v = &voice_[i];
+        break;
+      } else if (voice_[i].gain < v->gain) {
+        v = &voice_[i];
+      }
+    }
+
+    // Reversed slices of a step or less go back to the beginning of the slice.
+    // Longer ones go from its end to the previous slices.
+    const float length = float(s->end - s->start);
+    const float end = std::min(start + steps, 1.0f);
+    float available = reverse ? end : 1.0f - start;
+    v->position = s->start + int64_t((reverse ? end : start) * length);
+    v->direction = reverse ? -1 : 1;
+
+    // Go through consecutive steps for as long as they were recorded in a row.
+    float span = 0.0f;
+    v->next_slice = -1;
+    while (true) {
+      const float taken = std::min(steps, available);
+      span += taken * float(s->end - s->start);
+      steps -= taken;
+      if (steps < 0.001f) {
+        break;
+      }
+      slice = (slice + (reverse ? loop_ - 1 : 1)) % loop_;
+      const Slice* next = Find(slice);
+      if (!next) {
+        break;
+      }
+      if (reverse ? next->end != s->start : next->start != s->end) {
+        v->next_slice = slice;
+        v->next_steps = steps;
+        break;
+      }
+      s = next;
+      available = 1.0f;
+    }
+
+    // Last a bit longer than necessary: the next event, if it comes right
+    // after this one, will do the fade-out.
+    const int recorded = int(span);
+    if (v->next_slice >= 0 && duration > recorded) {
+      v->next_duration = duration - recorded;
+      v->duration = recorded;
+    } else {
+      v->next_slice = -1;
+      v->duration = std::min(duration, recorded) + (reverse ? 0 : fade_);
+    }
+    v->active = true;
+    v->gain = 0.0f;
+    v->gain_increment = 1.0f / float(fade_);
+    v->envelope = envelope;
+    v->decay = decay;
+  }
+
+  template<typename DelayLineType>
+  inline void RenderVoice(
+      const DelayLineType* delay_line, int index, FloatFrame* out) {
+    Voice* v = &voice_[index];
+    if (v->duration) {
+      --v->duration;
+      if (written_ - v->position > int64_t(capacity_ - 2 * fade_)) {
+        // About to be overwritten.
+        FadeOut(v, fade_);
+      }
+    } else if (v->gain_increment >= 0.0f) {
+      const Voice ended = *v;
+      FadeOut(v, fade_);
+      if (ended.next_slice >= 0) {
+        StartVoice(
+            ended.next_slice,
+            0.0f,
+            ended.next_steps,
+            ended.next_duration,
+            ended.direction < 0,
+            ended.envelope,
+            ended.decay);
+      }
+    }
+
+    v->gain += v->gain_increment;
+    if (v->gain >= 1.0f) {
+      v->gain = 1.0f;
+      v->gain_increment = 0.0f;
+    } else if (v->gain <= 0.0f) {
+      v->active = false;
+      return;
+    }
+
+    if (v->direction < 0) {
+      --v->position;
+    }
+    const int64_t delay = written_ - v->position;
+    if (delay >= 1 && delay <= capacity_) {
+      FloatFrame s = delay_line->template Read<INTERPOLATION_ZOH>(
+          int(delay), 0.0f);
+      s *= v->gain * v->envelope;
+      *out += s;
+    }
+    if (v->direction > 0) {
+      ++v->position;
+    }
+    v->envelope *= v->decay;
+  }
+
+  SliceClock clock_;
+  SliceSequencer sequencer_;
+
+  int fade_;
+  int release_;
+  int pre_roll_;
+  int gate_duration_;
+  int capacity_;
+
+  int64_t written_;
+  bool frozen_;
+  bool recording_;
+  int recording_step_;
+  int64_t recording_start_;
+  int loop_;
+  int next_event_;
+  int gate_;
+
+  Slice slice_[kStepsPerPhrase];
+  Voice voice_[NUM_VOICES];
+
+  DISALLOW_COPY_AND_ASSIGN(Slicer);
+};
+
+}  // namespace beads
+
+#endif  // BEADS_DSP_SLICER_H_

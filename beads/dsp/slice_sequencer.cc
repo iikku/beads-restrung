@@ -1,0 +1,247 @@
+// Copyright 2026 FRACTURE contributors.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// 
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+// 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+// THE SOFTWARE.
+// 
+// See http://creativecommons.org/licenses/MIT/ for more information.
+//
+// -----------------------------------------------------------------------------
+//
+// -----------------------------------------------------------------------------
+//
+// Decides which slices are played during a step, and when.
+
+#include "beads/dsp/slice_sequencer.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "stmlib/dsp/units.h"
+
+namespace beads {
+
+using namespace std;
+using namespace stmlib;
+
+const float kDeadZone = 0.05f;
+
+// First step on the left.
+const char* const kPatterns[] = {
+  "x....x....x.....",  // Euclidean 3
+  "x..x..x...x.x...",  // Son clave 3-2
+  "x..x...x..x.x...",  // Rumba clave 3-2
+  "x..x..x...x..x..",  // Bossa nova
+  "x..x..x.x..x..x.",  // Double tresillo
+  "x..x.x.x..x.x.x.",  // Euclidean 7
+  "x.xx.x.x.xx.x.x.",  // Euclidean 9
+  "x.xx.xx.xx.xx.xx",  // Euclidean 11
+  "x.xxxx.xxxx.xxxx",  // Euclidean 13
+  "xxxxxxxxxxxxxxxx",  // Ends in a 1/32 roll
+};
+
+enum RandomPurpose {
+  RANDOM_DISORDER,
+  RANDOM_SLICE,
+  RANDOM_TIMING,
+  RANDOM_DURATION,
+  RANDOM_EVOLUTION
+};
+
+// The part of a bipolar parameter beyond its dead zone, from 0 to 1.
+inline float Amount(float x) {
+  return min(max((fabsf(x) - kDeadZone) / (1.0f - kDeadZone), 0.0f), 1.0f);
+}
+
+inline uint32_t Hash(uint32_t a, uint32_t b, uint32_t c) {
+  uint32_t h = a * 0x9e3779b1 + b * 0x85ebca77 + c * 0xc2b2ae3d + 0x27d4eb2f;
+  h ^= h >> 15;
+  h *= 0x2c1b3c6d;
+  h ^= h >> 12;
+  h *= 0x297a2d39;
+  h ^= h >> 15;
+  return h;
+}
+
+inline float HashToFloat(uint32_t h) {
+  return float(h >> 8) / 16777216.0f;
+}
+
+void SliceSequencer::Init() {
+  rhythm_ = RHYTHM_SILENCE;
+  bar_ = 0;
+  num_events_ = 0;
+  Restore();
+}
+
+void SliceSequencer::Mutate() {
+  for (int i = 0; i < kStepsPerBar; ++i) {
+    ++generation_[i];
+  }
+}
+
+void SliceSequencer::Restore() {
+  fill(&generation_[0], &generation_[kStepsPerBar], 0);
+}
+
+float SliceSequencer::Random(int step, int purpose) const {
+  return HashToFloat(Hash(step, generation_[step], purpose));
+}
+
+void SliceSequencer::SelectRhythm(float density) {
+  // One unit per rhythm.
+  const float x = 2.0f * density - 1.0f;
+  float position = float(RHYTHM_SILENCE) + 0.5f;
+  if (x < -kDeadZone) {
+    position = float(RHYTHM_SILENCE) * (1.0f - Amount(x)) - 0.0001f;
+  } else if (x > kDeadZone) {
+    position = float(RHYTHM_FIRST_PATTERN) + \
+        float(NUM_RHYTHMS - RHYTHM_FIRST_PATTERN) * Amount(x);
+  }
+  const float hysteresis = 0.1f;
+  if (position < float(rhythm_) - hysteresis ||
+      position > float(rhythm_ + 1) + hysteresis) {
+    rhythm_ = int(position);
+    CONSTRAIN(rhythm_, 0, NUM_RHYTHMS - 1);
+  }
+}
+
+int SliceSequencer::CountHits(int step) const {
+  if (rhythm_ == RHYTHM_SILENCE) {
+    return 0;
+  } else if (rhythm_ == RHYTHM_1_32) {
+    return 2;
+  } else if (rhythm_ <= RHYTHM_1_1) {
+    return step % (1 << (rhythm_ - 1)) == 0 ? 1 : 0;
+  } else if (rhythm_ == RHYTHM_LAST_PATTERN && step >= kStepsPerBar - 2) {
+    return 2;
+  }
+  return kPatterns[rhythm_ - RHYTHM_FIRST_PATTERN][step] == 'x' ? 1 : 0;
+}
+
+int SliceSequencer::CountFillHits(
+    int step,
+    float fill,
+    int hits,
+    int* first_step) const {
+  const int remaining = kStepsPerPhrase - step;
+  const float amount = Amount(fill);
+  *first_step = -1;
+  if (amount == 0.0f || rhythm_ == RHYTHM_SILENCE) {
+    return hits;
+  }
+  if (fill < 0.0f) {
+    // Drop the end of the phrase: from one step to a whole bar.
+    return remaining <= 1 + int(amount * 15.99f) ? 0 : hits;
+  }
+  const int length[] = { 2, 4, 4, 8 };
+  const int speed[] = { 2, 2, 4, 4 };
+  const int level = min(int(amount * 4.0f), 3);
+  if (remaining > length[level]) {
+    return hits;
+  }
+  *first_step = kStepsPerPhrase - length[level];
+  // The longest roll speeds up half way through.
+  return level == 3 && remaining > 4 ? 2 : speed[level];
+}
+
+void SliceSequencer::StartStep(
+    int phrase_step,
+    int loop,
+    bool restarted,
+    const SliceParameters& p) {
+  const int step = phrase_step % kStepsPerBar;
+  num_events_ = 0;
+
+  // The rhythm changes on the beat.
+  if (step % kStepsPerBeat == 0 || restarted) {
+    SelectRhythm(p.density);
+  }
+
+  // Each step may mutate once per bar, up to half of the time.
+  if (step == 0) {
+    ++bar_;
+  }
+  const float evolution = Amount(p.evolution);
+  if (p.evolution < 0.0f && evolution > 0.0f && phrase_step < kStepsPerBar) {
+    generation_[step] = 0;
+  } else if (HashToFloat(Hash(step, bar_, RANDOM_EVOLUTION)) <
+      0.5f * evolution) {
+    ++generation_[step];
+  }
+
+  int roll_step;
+  const int hits = CountFillHits(
+      phrase_step, p.fill, CountHits(step), &roll_step);
+  if (!hits) {
+    return;
+  }
+
+  // What to play. Mutations are heard even when DISORDER is off.
+  float disorder = Amount(p.disorder);
+  if (generation_[step]) {
+    disorder = max(disorder, max(0.25f, 0.5f * evolution));
+  }
+  const int origin = roll_step >= 0 ? roll_step : phrase_step;
+  int slice = origin + min(int(p.offset * float(loop)), loop - 1);
+  if (roll_step < 0 && Random(step, RANDOM_DISORDER) < disorder) {
+    const float r = Random(step, RANDOM_SLICE);
+    if (p.disorder < -kDeadZone) {
+      const int distance[] = { -2, -1, 1, 2 };
+      slice += loop + distance[int(r * 4.0f)];
+    } else {
+      slice += int(r * float(loop));
+    }
+  }
+  slice %= loop;
+
+  // For how long: from 1/8 of a step around noon, to a bar.
+  float duration = SemitonesToRatio(12.0f * (7.0f * Amount(p.size) - 3.0f));
+  const float deviation = Amount(p.deviation);
+  if (p.deviation > 0.0f && deviation > 0.0f) {
+    duration *= SemitonesToRatio(
+        24.0f * deviation * (2.0f * Random(step, RANDOM_DURATION) - 1.0f));
+  }
+
+  // When. Nothing can be early on a clock pulse, so everything is late.
+  float delay = step & 1 ? 0.5f * Amount(p.swing) : 0.0f;
+  if (p.deviation < 0.0f) {
+    delay += (1.0f - delay) * 0.5f * deviation * Random(step, RANDOM_TIMING);
+  }
+
+  // Ratchets.
+  const int ratchets[] = { 1, 2, 3, 4, 6, 8 };
+  int repeats = 1;
+  if (p.shape > 0.0f && Amount(p.shape) > 0.0f && roll_step < 0) {
+    repeats = ratchets[1 + min(int(Amount(p.shape) * 5.0f), 4)];
+  }
+
+  const float interval = (1.0f - delay) / float(hits * repeats);
+  for (int i = 0; i < hits; ++i) {
+    for (int j = 0; j < repeats && num_events_ < MAX_EVENTS; ++j) {
+      SliceEvent* e = &event_[num_events_++];
+      e->time = delay + float(i * repeats + j) * interval;
+      e->slice = slice;
+      // Hits on 1/32 play the slice in order; rolls and ratchets repeat it.
+      e->start = roll_step >= 0 ? 0.0f : float(i) / float(hits);
+      e->duration = duration;
+      e->reverse = p.size < 0.0f;
+    }
+  }
+}
+
+}  // namespace beads
