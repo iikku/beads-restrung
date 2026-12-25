@@ -2,7 +2,7 @@
 
 Clocked slicer firmware for Mutable Instruments Beads, based on beads-tuneup. It records the input continuously, cuts it into sixteenths, and plays the slices back in time with a clock. Audio always plays at its original speed.
 
-The timing was checked on a module with the first version, under a light load. Glitches, modulation and long loops have only been tested on a desktop computer.
+The timing was checked on a module with the first version, under a light load. Glitches, reordering, modulation and long loops have only been tested on a desktop computer.
 
 ## Clock
 
@@ -31,10 +31,23 @@ Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter settin
 | Control | Counter-clockwise | Noon | Clockwise |
 |---|---|---|---|
 | DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is infinite | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
-| TIME | No offset | Half a loop | Offset of almost one loop |
+| TIME (ORDER) | Shifts back by whole beats, further and further | As recorded | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
 | SHAPE | Bounces: repeats get closer and quieter | One hit | Even repeats: 2, 3, 4, 6, 8; from 4, they spread to the left and right |
 | PITCH (GLITCH) | Rhythmic: stutter, then also reverse, then also chop | Off | Broken: cut short, then also crushed, then also buzz |
+
+### Order
+
+- **Left of noon:** each hit plays what was recorded one beat ago, then two beats ago, and so on up to almost a whole loop. The shift goes by half bars in an 8-bar loop, by bars in a 16-bar loop, and by a quarter of the loop when it is shorter than a bar.
+- **Noon:** the same step of the loop. While recording, that is one whole loop ago.
+- **Right of noon,** in this order:
+  1. the first half of each beat, twice
+  2. beats swapped in pairs: 2 1 4 3
+  3. the steps of each bar backwards; each slice still plays forwards
+  4. every other step, so each bar plays twice as fast, two times
+  5. all steps of the bar shuffled; the SEED button shuffles them again
+- **Small TIME knob and CV:** they move by single steps from there, through the whole loop. With the small knob fully clockwise, a CV of about 5 V covers the loop once, then starts again.
+- Everything also works on the plain loop and while frozen.
 
 ### Glitches
 
@@ -45,7 +58,7 @@ Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter settin
 
 ### Small knobs
 
-They modulate the large knob above them, as on the original firmware:
+They modulate the large knob above them, as on the original firmware. For TIME, they choose other slices, whatever its position:
 
 | | Counter-clockwise | Clockwise |
 |---|---|---|
@@ -60,7 +73,7 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 - **Bounces** last up to a beat, or until the next hit. SIZE sets how long each one plays.
 - **Stereo spread:** the first repeat stays in the centre, the others alternate between left and right. Fully clockwise, a quarter of the level stays on the other side. Patch both outputs to hear it.
 - **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
-- **SEED button:** with a clock patched, a press changes the glitches, and swaps some slices. Holding it for 1 s restores the original pattern.
+- **SEED button:** with a clock patched, a press changes the glitches and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Feedback isn't recorded while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
 - FEEDBACK, DRY/WET, REVERB and the assignable CV work as before.

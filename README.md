@@ -5,6 +5,7 @@ Unofficial firmware which turns the Beads Eurorack module into a clocked slicer.
 Restrung records the input all the time, cuts it into sixteenth notes, and puts the slices back together in time with your clock: reordered, reversed, repeated or broken. Audio always plays at its original speed.
 
 - **Rhythms:** steady hits from every 2 bars to 1/64, or 11 patterns
+- **Order:** shifted by beats, swapped, backwards, at double speed or shuffled
 - **Slices:** forwards, reversed or endless, with bounces and ratchets
 - **Glitches:** stutter, reverse, chop, cut, crush and buzz, always on the clock
 - **Loops:** up to 16 bars, as far as they fit in the memory
@@ -19,11 +20,11 @@ Restrung replaces the original granular, delay and synth modes.
 ## Getting started
 
 1. Patch a drum loop into **IN L**, and a clock with one pulse per sixteenth note into **SEED**. Without a clock, tap quarter notes on the SEED button.
-2. Turn TIME, FEEDBACK and REVERB fully left, and DRY/WET fully right.
-3. Set SHAPE, PITCH and the four small knobs to noon.
+2. Turn FEEDBACK and REVERB fully left, and DRY/WET fully right.
+3. Set TIME, SHAPE, PITCH and the four small knobs to noon.
 4. Set SIZE to about 2 o'clock, where each slice lasts one sixteenth.
 5. Turn DENSITY left of noon for steady hits, or right for patterns.
-6. Turn PITCH either way to add glitches. Press SEED for a new set, and hold it for a second to go back.
+6. Turn TIME either way to change the order of the slices, and PITCH to add glitches. Press SEED for a new set, and hold it for a second to go back.
 
 You will hear nothing while the first bar is being recorded.
 
@@ -32,7 +33,7 @@ You will hear nothing while the first bar is being recorded.
 | Control | Left | Noon | Right |
 |---|---|---|---|
 | **DENSITY** | Steady hits, faster towards the end | Silent | Patterns, sparse to busy |
-| **TIME** | Slices from the same place in the loop | Half a loop away | Almost a whole loop away |
+| **TIME** | Shifts back by beats | Order as recorded | Repeat, swap, backwards, double speed, shuffle |
 | **SIZE** | Longer, reversed, then endless | Short blip | Longer, then endless |
 | **SHAPE** | Bounces | One hit | Ratchets, then stereo spread |
 | **PITCH** | Stutter, reverse, chop | No glitches | Cut, crush, buzz |

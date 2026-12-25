@@ -71,6 +71,7 @@ const char* const kPatterns[] = {
 enum RandomPurpose {
   RANDOM_MUTATION,
   RANDOM_SLICE,
+  RANDOM_SHUFFLE,
   RANDOM_GLITCH,
   RANDOM_GLITCH_TYPE,
   RANDOM_GLITCH_VARIANT
@@ -122,6 +123,24 @@ inline float ModulateBipolar(
     const SliceLfo& lfo,
     bool new_random) {
   return 2.0f * Modulate(0.5f * base + 0.5f, m, lfo, new_random) - 1.0f;
+}
+
+// By how many steps to move. The CV goes through the whole loop in 5V. Random
+// values go back in time.
+inline int ModulateSteps(
+    const SliceModulation& m, const SliceLfo& lfo, int loop) {
+  float amount = 0.0f;
+  if (!m.has_cv) {
+    amount = m.attenuverter > 0.0f
+        ? -m.attenuverter * Random::GetFloat()
+        : 0.5f * m.attenuverter * lfo.value();
+  } else if (m.attenuverter > 0.0f) {
+    amount = m.attenuverter * m.cv;
+  } else {
+    amount = 0.5f * m.attenuverter * max(m.cv, 0.0f) * PseudoGaussian();
+  }
+  const int steps = int(floorf(amount * float(loop) + 0.5f)) % loop;
+  return steps < 0 ? steps + loop : steps;
 }
 
 inline bool ChangesOnEachHit(const SliceModulation& m) {
@@ -221,9 +240,58 @@ SliceSequencer::Glitch SliceSequencer::SelectGlitch(
       ? Glitch(GLITCH_STUTTER + side + kind) : GLITCH_NONE;
 }
 
+// A random permutation of the first steps of the pattern.
+int SliceSequencer::Shuffle(int step, int size) const {
+  uint8_t steps[kStepsPerBar];
+  for (int i = 0; i < size; ++i) {
+    steps[i] = i;
+  }
+  for (int i = size - 1; i > 0; --i) {
+    const uint32_t h = Hash(i, generation_[0], RANDOM_SHUFFLE);
+    swap(steps[i], steps[(h >> 8) % uint32_t(i + 1)]);
+  }
+  return steps[step];
+}
+
+// Which step of the loop to play instead of the given one.
+int SliceSequencer::Reorder(int step, int loop, float order) const {
+  const float amount = Amount(order);
+  if (amount == 0.0f) {
+    return step;
+  }
+  if (order < 0.0f) {
+    // Back in time. By beats, or by more when the loop is very long. Loops of
+    // less than a bar are divided in 4.
+    const int unit = max(min(kStepsPerBeat, loop / 4), max(loop / 16, 1));
+    const int positions = loop / unit - 1;
+    if (positions < 1) {
+      return step;
+    }
+    const int shift = 1 + min(int(amount * float(positions)), positions - 1);
+    return (step + loop - shift * unit) % loop;
+  }
+  // Each bar is reordered on its own.
+  const int size = min(loop, kStepsPerBar);
+  const int bar = step - step % size;
+  const int i = step % size;
+  switch (min(int(amount * float(NUM_ORDERS)), NUM_ORDERS - 1)) {
+    case ORDER_REPEAT:
+      // The first half of each beat, twice.
+      return bar + (size >= kStepsPerBeat ? i & ~2 : i);
+    case ORDER_SWAP:
+      return bar + (i ^ min(kStepsPerBeat, size / 2));
+    case ORDER_BACKWARDS:
+      return bar + size - 1 - i;
+    case ORDER_DOUBLE_SPEED:
+      return bar + 2 * i % size;
+    default:
+      return bar + Shuffle(i, size);
+  }
+}
+
 // Plays the loop in time with the clock, without any hit. Returns false when it
 // has not started yet.
-bool SliceSequencer::Loop(int long_step, int loop, int offset, bool reverse) {
+bool SliceSequencer::Loop(int long_step, int loop, int slice, bool reverse) {
   if (!(held_ && held_type_ == SLICE_EVENT_LOOP) &&
       long_step % kStepsPerBeat) {
     // Start on a beat.
@@ -232,11 +300,10 @@ bool SliceSequencer::Loop(int long_step, int loop, int offset, bool reverse) {
     }
     return false;
   }
-  const int step = long_step % loop;
   held_ = true;
   held_type_ = SLICE_EVENT_LOOP;
   held_reverse_ = reverse;
-  held_slice_ = ((reverse ? loop - 1 - step : step) + offset) % loop;
+  held_slice_ = slice;
   held_position_ = 0.0f;
   Continue(loop);
   return true;
@@ -328,23 +395,24 @@ void SliceSequencer::StartStep(
   if (restarted) {
     num_bounces_ = 0;
   }
-  const int offset = min(int(float(loop) * Modulate(
-      p.offset, p.offset_modulation, lfo_[0], true)), loop - 1);
-
   const Glitch glitch = SelectGlitch(
       step, ModulateBipolar(p.glitch, p.glitch_modulation, lfo_[3], true));
   const int variant = int(Random(step, RANDOM_GLITCH_VARIANT) * 3.0f);
 
-  int slice = (long_step + offset) % loop;
   bool reverse = size < 0.0f;
+  int slice = long_step % loop;
+  if (looping && reverse) {
+    slice = loop - 1 - slice;
+  }
+  slice = (Reorder(slice, loop, p.order) +
+      ModulateSteps(p.order_modulation, lfo_[0], loop)) % loop;
   if (!hits) {
     if (infinite_ && looping) {
       num_bounces_ = 0;
-      if (!Loop(long_step, loop, offset, reverse) || glitch == GLITCH_NONE) {
+      if (!Loop(long_step, loop, slice, reverse) || glitch == GLITCH_NONE) {
         return;
       }
       // Replace this step of the loop, which comes back on the next one.
-      slice = held_slice_;
       num_events_ = 0;
       hits = 1;
     } else {

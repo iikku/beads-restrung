@@ -246,16 +246,16 @@ void TestOffsetFreezeAndDivisions() {
   Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
   r.source = &Hits;
   r.p.size = 0.3f;
-  r.p.offset = 3.5f / 16.0f;
+  r.p.order = -0.99f;  // Three beats back, or one ahead.
   r.Run(5.0);
   bool ok = true;
   for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
-    ok = ok && Heard(r, i) == int((i + 3) % 16);
+    ok = ok && Heard(r, i) == int((i + 4) % 16);
   }
   CHECK(ok);
 
   // The loop is still there after a long time, whenever it was frozen.
-  r.p.offset = 0.0f;
+  r.p.order = 0.0f;
   r.frozen = true;
   r.Run(20.03);
   ok = true;
@@ -526,16 +526,16 @@ void TestNoClicks() {
       r.Run(3.0);
       for (int i = 0; i < 400; ++i) {
         // Without crushed slices, which are made of steps.
-        float* values[] = { &r.p.density, &r.p.offset, &r.p.size, &r.p.shape,
+        float* values[] = { &r.p.density, &r.p.order, &r.p.size, &r.p.shape,
             &r.p.glitch };
         for (int j = 0; j < 5; ++j) {
           if (Random::GetFloat() < 0.3f) {
-            *values[j] = j < 2
+            *values[j] = j < 1
                 ? Random::GetFloat() : 2.0f * Random::GetFloat() - 1.0f;
           }
         }
         r.p.glitch = min(r.p.glitch, 0.35f);
-        SliceModulation* modulations[] = { &r.p.offset_modulation,
+        SliceModulation* modulations[] = { &r.p.order_modulation,
             &r.p.size_modulation, &r.p.shape_modulation };
         for (int j = 0; j < 3; ++j) {
           if (Random::GetFloat() < 0.2f) {
@@ -590,7 +590,7 @@ void TestFeedbackIsBounded() {
     r.feedback = 1.0f;
     r.p.density = 1.0f;
     r.p.shape = 1.0f;
-    r.p.offset_modulation.attenuverter = 1.0f;
+    r.p.order_modulation.attenuverter = 1.0f;
     r.p.glitch = 1.0f;
     r.Run(40.0);
     CHECK(r.Peak(0, r.t) <= 1.0f && r.Step(0) < 2.0f);
@@ -695,33 +695,35 @@ void TestAttenurandomizers() {
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  p.offset = 0.25f;
+  p.order = -0.99f;
   const vector<int> base = Pattern(&s, p, 4);
   CHECK(base[0] == 4);
 
   // A cable: attenuator.
-  SetModulation(&p.offset_modulation, 0.5f, 0.5f, true);
+  SetModulation(&p.order_modulation, 0.5f, 0.5f, true);
   vector<int> x = Pattern(&s, p, 4);
   for (int i = 0; i < 64; ++i) {
     CHECK(x[i] == (i + 8) % 16);
   }
-  // Negative and excessive CVs stay within the range of the knob.
-  SetModulation(&p.offset_modulation, 1.0f, -1.5f, true);
-  CHECK(Pattern(&s, p, 1)[3] == 3);
-  SetModulation(&p.offset_modulation, 1.0f, 1.5f, true);
-  CHECK(Pattern(&s, p, 1)[3] == 2);
+  // CVs beyond the end of the loop come back at its beginning.
+  SetModulation(&p.order_modulation, 1.0f, -1.5f, true);
+  CHECK(Pattern(&s, p, 1)[3] == 15);
+  SetModulation(&p.order_modulation, 1.0f, 1.5f, true);
+  CHECK(Pattern(&s, p, 1)[3] == 15);
+  SetModulation(&p.order_modulation, 1.0f, 1.0f / 16.0f, true);
+  CHECK(Pattern(&s, p, 1)[3] == 8);
 
   // On the other side: no randomness at 0V or below, more as it goes up.
-  SetModulation(&p.offset_modulation, -1.0f, 0.0f, true);
+  SetModulation(&p.order_modulation, -1.0f, 0.0f, true);
   CHECK(Pattern(&s, p, 4) == base);
-  SetModulation(&p.offset_modulation, -1.0f, -1.0f, true);
+  SetModulation(&p.order_modulation, -1.0f, -1.0f, true);
   CHECK(Pattern(&s, p, 4) == base);
-  SetModulation(&p.offset_modulation, -1.0f, 1.0f, true);
+  SetModulation(&p.order_modulation, -1.0f, 1.0f, true);
   x = Pattern(&s, p, 4);
   CHECK(Diff(base, x) > 30 && Pattern(&s, p, 4) != x);
 
   // No cable: random hits, then an LFO without jumps.
-  SetModulation(&p.offset_modulation, 1.0f, 0.7f, false);
+  SetModulation(&p.order_modulation, 1.0f, 0.7f, false);
   x = Pattern(&s, p, 64);
   int count[16] = { 0 };
   for (int i = 0; i < 1024; ++i) {
@@ -730,8 +732,8 @@ void TestAttenurandomizers() {
   for (int i = 0; i < 16; ++i) {
     CHECK(count[i] > 25 && count[i] < 110);
   }
-  p.offset = 0.5f;
-  SetModulation(&p.offset_modulation, -1.0f, 0.7f, false);
+  p.order = 0.0f;
+  SetModulation(&p.order_modulation, -1.0f, 0.7f, false);
   x = Pattern(&s, p, 64);
   int lowest = 16;
   int highest = 0;
@@ -741,7 +743,8 @@ void TestAttenurandomizers() {
     const int b = (x[i] + 16 - i % 16) % 16;
     lowest = min(lowest, b);
     highest = max(highest, b);
-    jump = max(jump, abs(b - a));
+    // The first step follows the last one.
+    jump = max(jump, min(abs(b - a), 16 - abs(b - a)));
   }
   printf("LFO: from %d to %d, steps of %d\n", lowest, highest, jump);
   CHECK(lowest <= 3 && highest >= 12 && jump <= 4);
@@ -760,6 +763,97 @@ void TestAttenurandomizers() {
       CHECK(s.num_events() == infinite);
     }
   }
+}
+
+vector<int> Order(SliceSequencer* s, float order, int loop) {
+  SliceParameters p = Neutral();
+  p.order = order;
+  vector<int> slices;
+  for (int i = 0; i < loop; ++i) {
+    s->StartStep(i, loop, false, p);
+    CHECK(s->num_events() == 1);
+    slices.push_back(s->event(0).slice);
+    CHECK(slices.back() >= 0 && slices.back() < loop);
+  }
+  return slices;
+}
+
+void TestOrder() {
+  test_checker.Start("TestOrder");
+  SliceSequencer s;
+  s.Init();
+  const char* const expected[] = {
+    "0 1 0 1 4 5 4 5 8 9 8 9 12 13 12 13 ",
+    "4 5 6 7 0 1 2 3 12 13 14 15 8 9 10 11 ",
+    "15 14 13 12 11 10 9 8 7 6 5 4 3 2 1 0 ",
+    "0 2 4 6 8 10 12 14 0 2 4 6 8 10 12 14 ",
+  };
+  for (int i = 0; i < 5; ++i) {
+    const float order = 0.05f + 0.95f * (float(i) + 0.5f) / 5.0f;
+    const vector<int> x = Order(&s, order, 16);
+    char text[128] = "";
+    for (int j = 0; j < 16; ++j) sprintf(text + strlen(text), "%d ", x[j]);
+    printf("Order %d: %s\n", i, text);
+    CHECK(i == 4 || !strcmp(text, expected[i]));
+    // Four bars: the same thing in each of them.
+    const vector<int> y = Order(&s, order, 64);
+    for (int j = 0; j < 64; ++j) CHECK(y[j] == x[j % 16] + j / 16 * 16);
+  }
+  // Each step once, always the same, until SEED is pressed.
+  const vector<int> shuffled = Order(&s, 1.0f, 16);
+  vector<int> sorted = shuffled;
+  sort(sorted.begin(), sorted.end());
+  CHECK(sorted == Order(&s, 0.0f, 16) && sorted != shuffled);
+  CHECK(Order(&s, 1.0f, 16) == shuffled);
+  s.Mutate();
+  CHECK(Order(&s, 1.0f, 16) != shuffled);
+  s.Restore();
+  CHECK(Order(&s, 1.0f, 16) == shuffled);
+
+  // Left: from one unit to almost the whole loop, reaching all positions.
+  for (int loop = 1; loop <= 256; loop *= 2) {
+    vector<int> shifts;
+    for (int i = 0; i <= 1000; ++i) {
+      const float order = -float(i) / 1000.0f;
+      const vector<int> x = Order(&s, order, loop);
+      const int shift = (loop - x[0]) % loop;
+      for (int j = 0; j < loop; ++j) CHECK(x[j] == (j + loop - shift) % loop);
+      if (shifts.empty() || shifts.back() != shift) shifts.push_back(shift);
+    }
+    printf("Loop of %d:", loop);
+    for (size_t i = 0; i < shifts.size(); ++i) printf(" %d", shifts[i]);
+    printf("\n");
+    const int unit = loop >= 128 ? loop / 16 : (loop >= 16 ? 4 : max(loop / 4, 1));
+    CHECK(int(shifts.size()) == max(loop / unit, 1));
+    for (size_t i = 0; i < shifts.size(); ++i) CHECK(shifts[i] == int(i) * unit);
+    // All orders are valid for all lengths.
+    for (int i = 1; i <= 10; ++i) Order(&s, float(i) / 10.0f, loop);
+  }
+
+  // As heard while recording: what was played one beat ago.
+  Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
+  r.source = &Hits;
+  r.p.size = 0.3f;
+  r.p.order = -0.1f;
+  r.Run(5.0);
+  bool ok = true;
+  for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
+    ok = ok && Heard(r, i) == int((i - 4) % 16);
+  }
+  CHECK(ok);
+  // The plain loop, in another order.
+  r.p.density = 0.5f;
+  r.p.size = 1.0f;
+  r.p.order = 0.5f;
+  r.frozen = true;
+  r.Run(2.0);
+  const size_t first = r.pulses.size();
+  r.Run(4.0);
+  ok = true;
+  for (size_t i = first; i + 1 < r.pulses.size(); ++i) {
+    ok = ok && Heard(r, i) == int(15 - i % 16);
+  }
+  CHECK(ok);
 }
 
 int KindOfGlitch(const SliceSequencer& s) {
@@ -833,7 +927,9 @@ void TestGlitches() {
     p.size = 2.0f * Random::GetFloat() - 1.0f;
     p.shape = 2.0f * Random::GetFloat() - 1.0f;
     p.glitch = 2.0f * Random::GetFloat() - 1.0f;
-    p.offset = Random::GetFloat();
+    p.order = 2.0f * Random::GetFloat() - 1.0f;
+    SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
+        3.0f * Random::GetFloat() - 1.5f, i & 1);
     if (i % 3 == 0) s.Mutate();
     if (i % 7 == 0) { p.density = 0.5f; p.size = 1.0f; }
     CountEvents(&s, p, i % 256, i % 256 + 1);
@@ -982,6 +1078,7 @@ int main() {
   TestRhythms();
   TestVariations();
   TestAttenurandomizers();
+  TestOrder();
   TestGlitches();
   TestLongLoops();
   TestTransparency();

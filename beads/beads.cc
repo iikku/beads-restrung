@@ -176,7 +176,7 @@ const SliceParameters& ReadSliceParameters() {
 
   // TIME sets the length of the loop while the quality button is held.
   ui.ProcessTimePot(cv_reader.pot(POTS_ADC_CHANNEL_TIME));
-  p->offset = ui.time();
+  p->order = 2.0f * ui.time() - 1.0f;
   p->loop = ui.loop();
   p->size = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SIZE) - 1.0f;
   p->shape = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) - 1.0f;
@@ -187,7 +187,7 @@ const SliceParameters& ReadSliceParameters() {
       CV_ADC_CHANNEL_TIME,
       NORMALIZATION_DETECTOR_CHANNEL_TIME_CV,
       1.0f,
-      &p->offset_modulation);
+      &p->order_modulation);
   ReadModulation(
       POTS_ADC_CHANNEL_SIZE_AMOUNT,
       CV_ADC_CHANNEL_SIZE,

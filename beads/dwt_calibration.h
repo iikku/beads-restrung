@@ -216,12 +216,12 @@ inline void PrepareSynthetic(
   }
   // As many repeats as possible, as long as possible, with all glitches.
   p.density = 1.0f;
-  p.offset = kSyntheticMidpoint;
+  p.order = 1.0f;
   p.size = 1.0f;
   p.shape = 1.0f;
   p.glitch = 1.0f;
-  p.offset_modulation.attenuverter = 1.0f;
-  p.offset_modulation.has_cv = false;
+  p.order_modulation.attenuverter = 1.0f;
+  p.order_modulation.has_cv = false;
   p.size_modulation.attenuverter = 0.0f;
   p.shape_modulation.attenuverter = 0.0f;
   p.glitch_modulation.attenuverter = 0.0f;

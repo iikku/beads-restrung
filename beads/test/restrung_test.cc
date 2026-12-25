@@ -336,8 +336,8 @@ void TestClockAndControls() {
   m.Run(100);
   CHECK(slice_parameters.glitch > 0.99f);
   CHECK(slice_parameters.glitch_modulation.attenuverter > 0.95f);
-  CHECK(slice_parameters.offset_modulation.attenuverter < -0.95f);
-  CHECK(!slice_parameters.offset_modulation.has_cv);
+  CHECK(slice_parameters.order_modulation.attenuverter < -0.95f);
+  CHECK(!slice_parameters.order_modulation.has_cv);
 
   // A clock, 100ms per step.
   m.seed_patched = true;
@@ -363,8 +363,8 @@ void TestClockAndControls() {
 
   m.cv_patched = true;
   m.Run(1000);
-  CHECK(slice_parameters.offset_modulation.has_cv);
-  CHECK(fabsf(slice_parameters.offset_modulation.cv) < 0.05f);
+  CHECK(slice_parameters.order_modulation.has_cv);
+  CHECK(fabsf(slice_parameters.order_modulation.cv) < 0.05f);
 }
 
 // The quality button and TIME set the length of the loop.
@@ -373,7 +373,7 @@ void TestLoopLength() {
   Module m(3, 0);
   PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 20000;
   m.Run(1000);
-  const float time = slice_parameters.offset;
+  const float time = slice_parameters.order;
   const int positions[] = { 0, 15000, 24000, 32768, 42000, 52000, 65535 };
   for (int i = 0; i < 7; ++i) {
     test_down[SWITCH_MEDIA] = true;
@@ -381,7 +381,7 @@ void TestLoopLength() {
     PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = positions[i];
     m.Run(2500);
     CHECK(slice_parameters.loop == 4 << i);
-    CHECK(fabsf(slice_parameters.offset - time) < 0.05f);
+    CHECK(fabsf(slice_parameters.order - time) < 0.1f);
     test_down[SWITCH_MEDIA] = false;
     m.Run(500);
     CHECK(slice_parameters.loop == 4 << i);
@@ -392,7 +392,7 @@ void TestLoopLength() {
   m.Run(500);
   PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 65535;
   m.Run(500);
-  CHECK(slice_parameters.offset > 0.95f && slice_parameters.loop == 256);
+  CHECK(slice_parameters.order > 0.9f && slice_parameters.loop == 256);
   // Without TIME, the button changes the quality.
   m.Press(SWITCH_MEDIA, 50);
   CHECK(settings.state().media == 2);

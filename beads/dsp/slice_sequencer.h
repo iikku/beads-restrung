@@ -57,11 +57,11 @@ struct SliceModulation {
 // All bipolar parameters are between -1 and 1, and do nothing around 0.
 struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
-  float offset;  // 0 to 1: up to one loop.
+  float order;  // Negative: shifts by beats. Positive: reorders the bar.
   float size;  // Duration, reversed when negative. Infinite at both ends.
   float shape;  // Negative: bounces. Positive: ratchets, then stereo leak.
   float glitch;  // Negative: stays rhythmic. Positive: breaks the sound.
-  SliceModulation offset_modulation;
+  SliceModulation order_modulation;  // Moves by steps, up to one loop.
   SliceModulation size_modulation;
   SliceModulation shape_modulation;
   SliceModulation glitch_modulation;
@@ -156,6 +156,15 @@ class SliceSequencer {
     NUM_RHYTHMS
   };
 
+  enum Order {
+    ORDER_REPEAT,
+    ORDER_SWAP,
+    ORDER_BACKWARDS,
+    ORDER_DOUBLE_SPEED,
+    ORDER_SHUFFLE,
+    NUM_ORDERS
+  };
+
   enum Glitch {
     GLITCH_NONE,
     GLITCH_STUTTER,
@@ -170,7 +179,9 @@ class SliceSequencer {
   int CountHits(int long_step) const;
   float Random(int step, int purpose) const;
   Glitch SelectGlitch(int step, float amount) const;
-  bool Loop(int long_step, int loop, int offset, bool reverse);
+  int Reorder(int step, int loop, float order) const;
+  int Shuffle(int step, int size) const;
+  bool Loop(int long_step, int loop, int slice, bool reverse);
   void Hold();
   void Continue(int loop);
   void StartBounce(float shape, float span);
