@@ -327,14 +327,17 @@ void TestClockAndControls() {
   const SliceClock& clock = processor.slicer_.clock();
   CHECK(clock.running() && fabsf(clock.period() - 6000.0f) < 1.0f);
   CHECK(fabsf(slice_parameters.size - (2.0f * 40000 / 65536 - 1.0f)) < 0.01f);
-  CHECK(fabsf(slice_parameters.fill) < 0.01f);
-  CHECK(fabsf(slice_parameters.swing) < 0.01f);
+  CHECK(fabsf(slice_parameters.glitch) < 0.01f);
+  CHECK(slice_parameters.glitch_modulation.attenuverter == 0.0f);
+  CHECK(slice_parameters.loop == 64);
   PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 65535;
   PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 65535;
   PotsAdc::values_[POTS_ADC_CHANNEL_TIME_AMOUNT] = 0;
   m.Run(100);
-  CHECK(slice_parameters.fill > 0.99f && slice_parameters.swing > 0.95f);
-  CHECK(slice_parameters.disorder < -0.95f);
+  CHECK(slice_parameters.glitch > 0.99f);
+  CHECK(slice_parameters.glitch_modulation.attenuverter > 0.95f);
+  CHECK(slice_parameters.offset_modulation.attenuverter < -0.95f);
+  CHECK(!slice_parameters.offset_modulation.has_cv);
 
   // A clock, 100ms per step.
   m.seed_patched = true;
@@ -358,13 +361,43 @@ void TestClockAndControls() {
   m.Press(SWITCH_SEED, 1500);
   CHECK(processor.slicer_.sequencer_.generation_[3] == 0);
 
-  // Patched CVs: the attenurandomizer is their depth, and its function stays.
   m.cv_patched = true;
   m.Run(1000);
-  PotsAdc::values_[POTS_ADC_CHANNEL_TIME_AMOUNT] = 65535;
-  PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 32768;
-  m.Run(200);
-  CHECK(slice_parameters.disorder < -0.95f && slice_parameters.swing > 0.95f);
+  CHECK(slice_parameters.offset_modulation.has_cv);
+  CHECK(fabsf(slice_parameters.offset_modulation.cv) < 0.05f);
+}
+
+// The quality button and TIME set the length of the loop.
+void TestLoopLength() {
+  test_checker.Start("TestLoopLength");
+  Module m(3, 0);
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 20000;
+  m.Run(1000);
+  const float time = slice_parameters.offset;
+  const int positions[] = { 0, 15000, 24000, 32768, 42000, 52000, 65535 };
+  for (int i = 0; i < 7; ++i) {
+    test_down[SWITCH_MEDIA] = true;
+    m.Run(100);
+    PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = positions[i];
+    m.Run(2500);
+    CHECK(slice_parameters.loop == 4 << i);
+    CHECK(fabsf(slice_parameters.offset - time) < 0.05f);
+    test_down[SWITCH_MEDIA] = false;
+    m.Run(500);
+    CHECK(slice_parameters.loop == 4 << i);
+    CHECK(settings.state().media == 3);
+  }
+  // TIME catches up, and the loop keeps its length.
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 0;
+  m.Run(500);
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 65535;
+  m.Run(500);
+  CHECK(slice_parameters.offset > 0.95f && slice_parameters.loop == 256);
+  // Without TIME, the button changes the quality.
+  m.Press(SWITCH_MEDIA, 50);
+  CHECK(settings.state().media == 2);
+  m.Press(SWITCH_MEDIA, 2500);
+  CHECK(settings.state().media == 2);
 }
 
 // A recording frozen at power-off is cut into slices at power-up.
@@ -377,7 +410,7 @@ void TestRestoredRecording() {
     PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
     m.left = m.right = true;
     m.level = 0.3f;
-    m.Run(5000);
+    m.Run(12000);
     m.Press(SWITCH_FREEZE, 50);
     m.Run(40000);
     CHECK(!background_buffer_backup.saving());
@@ -404,6 +437,7 @@ int main() {
   TestUnplugging();
   TestQualityButton();
   TestClockAndControls();
+  TestLoopLength();
   TestRestoredRecording();
   printf("%d failures\n", test_checker.failures());
   return test_checker.failures() ? 1 : 0;

@@ -143,6 +143,15 @@ class Ui {
     assignable_cv_pot_[parameter].ProcessControlRate(value);
   }
   
+  inline void ProcessTimePot(float value) {
+    time_pot_.ProcessControlRate(value);
+  }
+
+  inline float time() const { return time_pot_.main_parameter(); }
+
+  // The longest loop allowed, in steps: from a beat to 16 bars.
+  inline int loop() const { return 4 << loop_index_; }
+
   inline const Switches& switches() const {
     return switches_;
   }
@@ -200,6 +209,9 @@ class Ui {
   BackgroundBufferBackup* background_buffer_backup_;
   
   PotController assignable_cv_pot_[MIX_PARAMETER_LAST];
+  // Its hidden parameter is the length of the loop.
+  PotController time_pot_;
+  int loop_index_;
   uint32_t storage_status_time_;
 
   static const Leds::Color media_palette_[4];

@@ -46,9 +46,14 @@ using namespace stmlib;
 
 const uint32_t kStorageStatusTime = 3000;
 
+// Holding the quality button longer than this does not change the quality.
+const uint32_t kQualityPressTime = 1500;
+
+const int kNumLoops = 7;
+
 /* static */
 const uint32_t Ui::long_press_duration[SWITCH_LAST] = {
-  4000, 1000, 1500, 0x7fffffff
+  4000, 1000, 0x7fffffff, 0x7fffffff
 };
 
 void Ui::Init(
@@ -88,6 +93,8 @@ void Ui::Init(
   for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
     assignable_cv_pot_[i].Init(1.0f, 0.0f);
   }
+  time_pot_.Init(1.0f, 0.0f);
+  loop_index_ = 4;  // 4 bars.
 }
 
 void Ui::ShowStorageStatus() {
@@ -164,6 +171,17 @@ void Ui::Poll() {
     }
   }
   
+  time_pot_.ProcessUIRate();
+  if (time_pot_.editing_hidden_parameter() && chord_modifier(SWITCH_MEDIA)) {
+    const float index = time_pot_.hidden_parameter() * float(kNumLoops);
+    const float hysteresis = 0.1f;
+    if (index < float(loop_index_) - hysteresis ||
+        index > float(loop_index_ + 1) + hysteresis) {
+      loop_index_ = int(index);
+      CONSTRAIN(loop_index_, 0, kNumLoops - 1);
+    }
+  }
+
   UpdateLeds();
 }
 
@@ -231,7 +249,14 @@ void Ui::UpdateLeds() {
         
         leds_.set(LED_SEED, (seed_button_state_ || seed_led_state_) ? 255 : 0);
         
-        if (state.assignable_cv_destination == 3) {
+        if (time_pot_.editing_hidden_parameter()) {
+          // Length of the loop: each LED is worth two settings.
+          for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
+            const int level = loop_index_ - 2 * i;
+            leds_.set(
+                Led(LED_ASSIGN_1 + i), level >= 2 ? 255 : (level == 1 ? 32 : 0));
+          }
+        } else if (state.assignable_cv_destination == 3) {
           for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
             leds_.set(
                 Led(LED_ASSIGN_1 + i),
@@ -370,6 +395,7 @@ void Ui::OnSwitchPressed(const Event& e) {
       (e.control_id == SWITCH_MEDIA && chord_modifier(SWITCH_ASSIGN))) {
     mode_ = MODE_CALIBRATION_1;
     calibrator_->Start();
+    time_pot_.Unlock();
     for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
       assignable_cv_pot_[i].Unlock();
     }
@@ -389,6 +415,10 @@ void Ui::OnSwitchPressed(const Event& e) {
       seed_button_state_ = true;
       break;
       
+    case SWITCH_MEDIA:
+      time_pot_.Lock();
+      break;
+
     case SWITCH_ASSIGN:
       for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
         assignable_cv_pot_[i].Lock();
@@ -448,9 +478,14 @@ void Ui::OnSwitchReleased(const Event& e) {
 
     case SWITCH_MEDIA:
       {
+        const bool pot_touched = time_pot_.editing_hidden_parameter();
+        time_pot_.Unlock();
+        if (pot_touched) {
+          break;
+        }
         if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
           NextCalibrationStep();
-        } else if (uint32_t(e.data) < long_press_duration[SWITCH_MEDIA]) {
+        } else if (uint32_t(e.data) < kQualityPressTime) {
           // A long press does nothing.
           State* state = settings_->mutable_state();
           state->media = (state->media + 3) % 4;

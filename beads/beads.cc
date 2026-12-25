@@ -154,19 +154,15 @@ GateFlags previous_seed;
 SliceParameters slice_parameters;
 stmlib::DelayLine<Codec::Event, 256> event_delay;
 
-// An attenurandomizer sets the depth of the CV when one is patched, and its
-// FRACTURE function then stays as it was.
-inline float ReadModulation(
+inline void ReadModulation(
     PotsAdcChannel pot,
     CvAdcChannel cv,
     NormalizationDetectorChannel normalization,
-    float* function) {
-  const float value = cv_reader.pot(pot);
-  if (normalization_detector.normalized(normalization)) {
-    *function = value;
-    return 0.0f;
-  }
-  return value * cv_reader.cv(cv);
+    float scale,
+    SliceModulation* modulation) {
+  modulation->attenuverter = cv_reader.pot(pot);
+  modulation->cv = cv_reader.cv(cv) * scale;
+  modulation->has_cv = !normalization_detector.normalized(normalization);
 }
 
 const SliceParameters& ReadSliceParameters() {
@@ -178,34 +174,41 @@ const SliceParameters& ReadSliceParameters() {
     p->density += cv_reader.cv(CV_ADC_CHANNEL_DENSITY);
   }
 
-  p->offset = cv_reader.pot(POTS_ADC_CHANNEL_TIME) + ReadModulation(
+  // TIME sets the length of the loop while the quality button is held.
+  ui.ProcessTimePot(cv_reader.pot(POTS_ADC_CHANNEL_TIME));
+  p->offset = ui.time();
+  p->loop = ui.loop();
+  p->size = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SIZE) - 1.0f;
+  p->shape = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) - 1.0f;
+  p->glitch = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f;
+
+  ReadModulation(
       POTS_ADC_CHANNEL_TIME_AMOUNT,
       CV_ADC_CHANNEL_TIME,
       NORMALIZATION_DETECTOR_CHANNEL_TIME_CV,
-      &p->disorder);
-  p->size = 2.0f * (cv_reader.pot(POTS_ADC_CHANNEL_SIZE) + ReadModulation(
+      1.0f,
+      &p->offset_modulation);
+  ReadModulation(
       POTS_ADC_CHANNEL_SIZE_AMOUNT,
       CV_ADC_CHANNEL_SIZE,
       NORMALIZATION_DETECTOR_CHANNEL_SIZE_CV,
-      &p->deviation)) - 1.0f;
-  p->shape = 2.0f * (cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) + ReadModulation(
+      1.0f,
+      &p->size_modulation);
+  ReadModulation(
       POTS_ADC_CHANNEL_SHAPE_AMOUNT,
       CV_ADC_CHANNEL_SHAPE,
       NORMALIZATION_DETECTOR_CHANNEL_SHAPE_CV,
-      &p->evolution)) - 1.0f;
+      1.0f,
+      &p->shape_modulation);
   // The PITCH CV is calibrated in semitones: 5V covers one side of the knob.
-  p->fill = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f + \
-      ReadModulation(
-          POTS_ADC_CHANNEL_PITCH_AMOUNT,
-          CV_ADC_CHANNEL_PITCH,
-          NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV,
-          &p->swing) / 60.0f;
+  ReadModulation(
+      POTS_ADC_CHANNEL_PITCH_AMOUNT,
+      CV_ADC_CHANNEL_PITCH,
+      NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV,
+      1.0f / 120.0f,
+      &p->glitch_modulation);
 
   CONSTRAIN(p->density, 0.0f, 1.0f);
-  CONSTRAIN(p->offset, 0.0f, 1.0f);
-  CONSTRAIN(p->size, -1.0f, 1.0f);
-  CONSTRAIN(p->shape, -1.0f, 1.0f);
-  CONSTRAIN(p->fill, -1.0f, 1.0f);
   return *p;
 }
 

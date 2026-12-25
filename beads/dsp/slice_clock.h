@@ -38,7 +38,8 @@ namespace beads {
 
 const int kStepsPerBeat = 4;
 const int kStepsPerBar = 16;
-const int kStepsPerPhrase = 64;
+// The longest loop: 16 bars. Steps are counted up to there.
+const int kMaxLoopSteps = 256;
 
 class SliceClock {
  public:
@@ -110,7 +111,7 @@ class SliceClock {
           error < -0.1f * period_;
       period_ += jump ? error : 0.25f * error;
       period_known_ = true;
-      step_ = (step_ + 1) % kStepsPerPhrase;
+      step_ = (step_ + 1) % kMaxLoopSteps;
     }
     synchronized_ = true;
     elapsed_ = 0.0f;
@@ -130,7 +131,7 @@ class SliceClock {
     if (elapsed_ >= period_) {
       elapsed_ = 0.0f;  // The external clock has just been unplugged.
     }
-    step_ = (step_ + 1) % kStepsPerPhrase;
+    step_ = (step_ + 1) % kMaxLoopSteps;
     restarted_ = false;
     return true;
   }
@@ -163,7 +164,7 @@ class SliceClock {
     if (position < 0.5f * float(kStepsPerBeat)) {
       return false;
     }
-    step_ = (step_ + kStepsPerBeat) % kStepsPerPhrase;
+    step_ = (step_ + kStepsPerBeat) % kMaxLoopSteps;
     return true;
   }
 

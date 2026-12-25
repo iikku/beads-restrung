@@ -214,16 +214,18 @@ inline void PrepareSynthetic(
     processor.Configure(Processor::MEDIA_DIGITAL, false);
     stmlib::Random::Seed(kStimulusSeed);
   }
-  // Rolls of 8 on each step, as long as possible, with all variations.
+  // As many repeats as possible, as long as possible, with all glitches.
   p.density = 1.0f;
   p.offset = kSyntheticMidpoint;
   p.size = 1.0f;
   p.shape = 1.0f;
-  p.fill = 0.0f;
-  p.disorder = 1.0f;
-  p.deviation = 1.0f;
-  p.swing = 1.0f;
-  p.evolution = 1.0f;
+  p.glitch = 1.0f;
+  p.offset_modulation.attenuverter = 1.0f;
+  p.offset_modulation.has_cv = false;
+  p.size_modulation.attenuverter = 0.0f;
+  p.shape_modulation.attenuverter = 0.0f;
+  p.glitch_modulation.attenuverter = 0.0f;
+  p.loop = kMaxLoopSteps;
   m.feedback = kSyntheticMix;
   m.dry_wet = kSyntheticMix;
   m.reverb_amount = kSyntheticReverb;

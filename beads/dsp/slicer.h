@@ -43,7 +43,9 @@
 
 namespace beads {
 
-const int kLoopSteps = kStepsPerBar;
+// Steps which have not been recorded yet are replaced by the same ones of a
+// previous bar.
+const int kMinFallbackLoop = kStepsPerBar;
 
 class Slicer {
  public:
@@ -54,6 +56,7 @@ class Slicer {
   void Init(float sample_rate, int capacity) {
     clock_.Init(sample_rate);
     sequencer_.Init();
+    sample_rate_ = sample_rate;
     fade_ = int(sample_rate * 0.002f);
     release_ = int(sample_rate * 0.05f);
     // The clock arrives 2.5ms late: see event_delay in beads.cc. Slices start
@@ -66,11 +69,12 @@ class Slicer {
     recording_ = false;
     recording_step_ = 0;
     recording_start_ = 0;
-    loop_ = kLoopSteps;
+    longest_loop_ = 1;
+    loop_ = 1;
     next_event_ = 0;
     gate_ = 0;
     current_ = 0;
-    std::fill(&slice_[0], &slice_[kStepsPerPhrase], Slice());
+    std::fill(&slice_[0], &slice_[kMaxLoopSteps], Slice());
     std::fill(&voice_[0], &voice_[NUM_VOICES], Voice());
   }
 
@@ -142,7 +146,8 @@ class Slicer {
 
   struct Voice {
     Voice() : active(false), infinite(false), position(0), direction(1), duration(0), gain(0.0f),
-        gain_increment(0.0f), level(0.0f), leak_l(0.0f), leak_r(0.0f), next_slice(-1),
+        gain_increment(0.0f), level(0.0f), leak_l(0.0f), leak_r(0.0f),
+        crush(0.0f), hold(1), resolution(0.0f), next_slice(-1),
         next_steps(0.0f), next_duration(0) { }
     bool active;
     bool infinite;
@@ -155,6 +160,10 @@ class Slicer {
     // The part of each side which is moved to the other one.
     float leak_l;
     float leak_r;
+    // Each sample is held for a while, and rounded.
+    float crush;
+    int hold;
+    float resolution;
     // What to play when the end of the recording has been reached.
     int next_slice;
     float next_steps;
@@ -166,7 +175,7 @@ class Slicer {
   }
 
   inline bool AnyAvailable() const {
-    for (int i = 0; i < kStepsPerPhrase; ++i) {
+    for (int i = 0; i < kMaxLoopSteps; ++i) {
       if (Available(slice_[i])) {
         return true;
       }
@@ -177,13 +186,33 @@ class Slicer {
   // The most recent recording of a step of the loop.
   inline const Slice* Find(int index) const {
     const Slice* found = NULL;
-    for (int i = index; i < kStepsPerPhrase; i += loop_) {
-      const Slice* s = &slice_[i];
-      if (Available(*s) && (!found || s->start > found->start)) {
-        found = s;
+    for (int loop = loop_; !found; loop >>= 1) {
+      for (int i = index % loop; i < kMaxLoopSteps; i += loop) {
+        const Slice* s = &slice_[i];
+        if (Available(*s) && (!found || s->start > found->start)) {
+          found = s;
+        }
+      }
+      if (loop <= kMinFallbackLoop) {
+        break;
       }
     }
     return found;
+  }
+
+  // The oldest slice of the loop must still be there when it is played. A loop
+  // which is already in use is kept until it really doesn't fit.
+  inline int LongestLoop() const {
+    int loop = kMaxLoopSteps;
+    while (loop > 1) {
+      const float margin = loop == longest_loop_ ? 1.5f : 2.0f;
+      if ((float(loop) + margin) * clock_.period() <=
+          float(capacity_ - 2 * fade_)) {
+        break;
+      }
+      loop >>= 1;
+    }
+    return loop;
   }
 
   inline void StartStep(const SliceParameters& p) {
@@ -197,15 +226,12 @@ class Slicer {
     recording_start_ = position;
 
     if (!frozen_) {
-      // The oldest slice of the loop must still be there when it is played.
-      loop_ = kLoopSteps;
-      while (loop_ > 1 && float(loop_ + 2) * clock_.period() >
-          float(capacity_ - 2 * fade_)) {
-        loop_ >>= 1;
-      }
+      longest_loop_ = LongestLoop();
     } else if (!AnyAvailable() && clock_.period_known()) {
       MapRecording();
     }
+    // While frozen, a shorter loop plays the end of the recording.
+    loop_ = std::min(longest_loop_, std::max(p.loop, 1));
     sequencer_.StartStep(clock_.step(), loop_, clock_.restarted(), p);
     next_event_ = 0;
   }
@@ -214,13 +240,14 @@ class Slicer {
   // slices at the current tempo.
   inline void MapRecording() {
     const int length = int(clock_.period() + 0.5f);
-    loop_ = kLoopSteps;
-    while (loop_ > 1 && loop_ * length >= capacity_ - 2 * fade_) {
-      loop_ >>= 1;
+    longest_loop_ = kMaxLoopSteps;
+    while (longest_loop_ > 1 &&
+        longest_loop_ * length >= capacity_ - 2 * fade_) {
+      longest_loop_ >>= 1;
     }
-    for (int i = 0; i < loop_; ++i) {
+    for (int i = 0; i < longest_loop_; ++i) {
       // The end leaves room for a fade-out.
-      slice_[i].start = written_ - pre_roll_ - int64_t(loop_ - i) * length;
+      slice_[i].start = written_ - pre_roll_ - int64_t(longest_loop_ - i) * length;
       slice_[i].end = slice_[i].start + length;
     }
   }
@@ -246,8 +273,10 @@ class Slicer {
     }
 
     float level = e.gain;
+    float crush = e.crush;
     if (e.type == SLICE_EVENT_CONTINUATION) {
       level = voice_[current_].level;
+      crush = voice_[current_].crush;
     } else if (e.type == SLICE_EVENT_HIT) {
       gate_ = gate_duration_;
     }
@@ -268,6 +297,7 @@ class Slicer {
         e.infinite,
         level,
         e.pan);
+    Crush(&v, crush);
 
     if (e.type != SLICE_EVENT_HIT) {
       // Just go on, unless the recording has a seam here, or the tempo is not
@@ -275,7 +305,7 @@ class Slicer {
       Voice* c = &voice_[current_];
       const int error = int(c->position - v.position) * v.direction;
       if (c->active && c->gain_increment >= 0.0f && c->infinite &&
-          c->direction == v.direction && c->level == v.level &&
+          c->direction == v.direction && c->level == v.level && c->crush == v.crush &&
           c->leak_l == v.leak_l && c->leak_r == v.leak_r && error <= fade_ / 2 &&
           error >= -fade_ / 2) {
         c->duration = std::max(v.duration - error, 0);
@@ -287,6 +317,18 @@ class Slicer {
     }
     Release(fade_);
     StartVoice(v);
+  }
+
+  // From 8kHz and 7 bits to 3kHz and 4 bits.
+  inline void Crush(Voice* v, float amount) const {
+    v->crush = amount;
+    if (amount > 0.0f) {
+      v->hold = std::max(int(sample_rate_ / (10500.0f - 7500.0f * amount)), 2);
+      v->resolution = 64.0f / (1.0f + 7.0f * amount * amount);
+    } else {
+      v->hold = 1;
+      v->resolution = 0.0f;
+    }
   }
 
   inline void StartVoice(const Voice& v) {
@@ -366,6 +408,10 @@ class Slicer {
     return v;
   }
 
+  static inline float Round(float x, float resolution) {
+    return float(int(x * resolution + (x < 0.0f ? -0.5f : 0.5f))) / resolution;
+  }
+
   template<typename DelayLineType>
   inline void RenderVoice(
       const DelayLineType* delay_line, int index, FloatFrame* out) {
@@ -380,7 +426,7 @@ class Slicer {
       const Voice ended = *v;
       FadeOut(v, fade_);
       if (ended.next_slice >= 0 && Find(ended.next_slice)) {
-        StartVoice(PlanVoice(
+        Voice next = PlanVoice(
             ended.next_slice,
             0.0f,
             ended.next_steps,
@@ -388,7 +434,9 @@ class Slicer {
             ended.direction < 0,
             ended.infinite,
             ended.level,
-            ended.leak_l - ended.leak_r));
+            ended.leak_l - ended.leak_r);
+        Crush(&next, ended.crush);
+        StartVoice(next);
       }
     }
 
@@ -404,10 +452,17 @@ class Slicer {
     if (v->direction < 0) {
       --v->position;
     }
-    const int64_t delay = written_ - v->position;
+    int64_t delay = written_ - v->position;
+    if (v->hold > 1) {
+      delay += uint32_t(v->position) % uint32_t(v->hold);
+    }
     if (delay >= 1 && delay <= capacity_) {
       FloatFrame s = delay_line->template Read<INTERPOLATION_ZOH>(
           int(delay), 0.0f);
+      if (v->hold > 1) {
+        s.l = Round(s.l, v->resolution);
+        s.r = Round(s.r, v->resolution);
+      }
       s *= v->gain * v->level;
       // The side which receives keeps its level when both sides are the same.
       const float l = s.l;
@@ -424,6 +479,7 @@ class Slicer {
   SliceClock clock_;
   SliceSequencer sequencer_;
 
+  float sample_rate_;
   int fade_;
   int release_;
   int pre_roll_;
@@ -435,12 +491,13 @@ class Slicer {
   bool recording_;
   int recording_step_;
   int64_t recording_start_;
+  int longest_loop_;  // What fits in the recording.
   int loop_;
   int next_event_;
   int gate_;
   int current_;  // The last voice started.
 
-  Slice slice_[kStepsPerPhrase];
+  Slice slice_[kMaxLoopSteps];
   Voice voice_[NUM_VOICES];
 
   DISALLOW_COPY_AND_ASSIGN(Slicer);

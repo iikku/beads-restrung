@@ -37,9 +37,22 @@
 
 #include "stmlib/stmlib.h"
 
+#include <algorithm>
+
+#include "beads/dsp/randomized_parameter.h"
 #include "beads/dsp/slice_clock.h"
 
 namespace beads {
+
+// An attenurandomizer and its CV input. When a CV is patched: attenuates it on
+// the right, and lets it set the amount of randomness on the left, as in
+// RandomizedParameter. Otherwise: a new random value for each hit on the right,
+// a slow LFO on the left.
+struct SliceModulation {
+  float attenuverter;
+  float cv;  // 1 for the whole range of the knob.
+  bool has_cv;
+};
 
 // All bipolar parameters are between -1 and 1, and do nothing around 0.
 struct SliceParameters {
@@ -47,11 +60,12 @@ struct SliceParameters {
   float offset;  // 0 to 1: up to one loop.
   float size;  // Duration, reversed when negative. Infinite at both ends.
   float shape;  // Negative: bounces. Positive: ratchets, then stereo leak.
-  float fill;  // Negative: drops. Positive: rolls.
-  float disorder;  // Negative: neighbouring slices. Positive: any slice.
-  float deviation;  // Negative: timing. Positive: duration.
-  float swing;
-  float evolution;  // Negative: goes back to the base pattern each phrase.
+  float glitch;  // Negative: stays rhythmic. Positive: breaks the sound.
+  SliceModulation offset_modulation;
+  SliceModulation size_modulation;
+  SliceModulation shape_modulation;
+  SliceModulation glitch_modulation;
+  int loop;  // The longest loop allowed, in steps: a power of two.
 };
 
 enum SliceEventType {
@@ -72,8 +86,42 @@ struct SliceEvent {
   float duration;  // In steps.
   float gain;
   float pan;  // -1 to 1. What one side loses leaks to the other.
+  float crush;  // 0 to 1: loss of sample rate and resolution.
   bool infinite;  // Until the next step, which may prolong it.
   bool reverse;
+};
+
+// Goes smoothly to a new random value once per bar.
+class SliceLfo {
+ public:
+  SliceLfo() { }
+  ~SliceLfo() { }
+
+  void Init() {
+    step_ = 0;
+    from_ = to_ = 0.0f;
+  }
+
+  inline void Step() {
+    if (step_ == 0) {
+      from_ = to_;
+      to_ = CenteredUniform();
+    }
+    step_ = (step_ + 1) % kStepsPerBar;
+  }
+
+  inline float value() const {
+    const float phase = float(step_ ? step_ : kStepsPerBar) / \
+        float(kStepsPerBar);
+    return from_ + (to_ - from_) * stmlib::SmoothStep(phase);
+  }
+
+ private:
+  int step_;
+  float from_;
+  float to_;
+
+  DISALLOW_COPY_AND_ASSIGN(SliceLfo);
 };
 
 class SliceSequencer {
@@ -108,18 +156,27 @@ class SliceSequencer {
     NUM_RHYTHMS
   };
 
+  enum Glitch {
+    GLITCH_NONE,
+    GLITCH_STUTTER,
+    GLITCH_REVERSE,
+    GLITCH_CHOP,
+    GLITCH_CUT,
+    GLITCH_CRUSH,
+    GLITCH_BUZZ
+  };
+
   void SelectRhythm(float density);
-  int CountHits(int phrase_step) const;
-  int CountFillHits(int step, float fill, int hits, int* first_step) const;
+  int CountHits(int long_step) const;
   float Random(int step, int purpose) const;
-  void Loop(int phrase_step, int loop, int offset, bool reverse);
+  Glitch SelectGlitch(int step, float amount) const;
+  bool Loop(int long_step, int loop, int offset, bool reverse);
   void Hold();
   void Continue(int loop);
   void StartBounce(float shape, float span);
   void Bounce(float end);
 
   int rhythm_;
-  uint32_t bar_;
   uint32_t generation_[kStepsPerBar];
 
   // The last hit, when its duration is infinite.
@@ -129,6 +186,8 @@ class SliceSequencer {
   SliceEventType held_type_;
   int held_slice_;
   float held_position_;  // In steps, at the beginning of the current step.
+
+  SliceLfo lfo_[4];
 
   // The next bounce of the last hit.
   SliceEvent bounce_;  // Its time may be beyond the end of the step.
