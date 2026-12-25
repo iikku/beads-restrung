@@ -1,3 +1,33 @@
+# Restrung
+
+Unofficial firmware which turns the Beads Eurorack module into a clocked slicer. It records the input, cuts it into sixteenth notes, and puts the slices back together in time with your clock.
+
+- **Rhythms:** steady hits from every 2 bars to 1/64, or 11 patterns
+- **Slices:** forwards, reversed or endless, with bounces and ratchets
+- **Glitches:** stutter, reverse, chop, cut, crush and buzz, always on the clock
+- **Loops:** up to 16 bars, as far as they fit in the memory
+- **Modulation:** each small knob is an attenuator, a random source or a slow LFO
+
+**[Read the guide to the controls](RESTRUNG.md)**
+
+## Status
+
+Experimental. It has been installed on one module, but the processor load has not been measured there yet. Install it at your own risk.
+
+Restrung replaces the original granular, delay and synth modes. There are no ready-made firmware files here yet. Do not use `beads/build/build.sh`: it also builds a bootloader, which Restrung does not need.
+
+## Credits and license
+
+Beads and its firmware were created by Emilie Gillet. Restrung is based on [beads-tuneup](https://github.com/insolentconstruct/eurorack) by Insolent Construct, whose notes are in [README-BASE.md](README-BASE.md).
+
+The Restrung code is under the MIT license, like the firmware it is based on. The notice is at the top of each source file. Other projects in this repository keep their own licenses, listed below.
+
+Restrung is not affiliated with or endorsed by Mutable Instruments, which is a registered trademark.
+
+---
+
+The rest of this page is the README of the original repository.
+
 Mutable Instruments' Eurorack Modules.
 
 * [Beads](http://mutable-instruments.net/modules/beads): Texture synthesizer (1).
