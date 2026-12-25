@@ -17,9 +17,9 @@ The loop is one bar. If a bar doesn't fit in the buffer, it drops to 8, 4, 2 or 
 
 | Control | Counter-clockwise | Noon | Clockwise |
 |---|---|---|---|
-| DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
+| DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is infinite | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME | No offset | Half a loop | Offset of almost one loop |
-| SIZE | Longer, reversed | 1/8 of a sixteenth | Longer, up to a bar |
+| SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
 | SHAPE | Shorter decay | Whole slice | Ratchets: 2, 3, 4, 6, 8 |
 | PITCH (FILL) | Drops the end of each 4-bar phrase | Off | Rolls at the end of each phrase |
 | TIME attenurandomizer (DISORDER) | Swaps in nearby slices | Off | Swaps in any slice |
@@ -27,7 +27,8 @@ The loop is one bar. If a bar doesn't fit in the buffer, it drops to 8, 4, 2 or 
 | PITCH attenurandomizer (SWING) | Swing | Off | Swing (same as left) |
 | SHAPE attenurandomizer (EVOLUTION) | Changes, then returns each phrase | Holds the pattern | Keeps changing |
 
-- **SIZE** at about 73% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
+- **Infinite SIZE:** what is played goes on through the loop until the next hit. With DENSITY at noon, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
+- **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
 - **CV:** when a CV is patched, its attenurandomizer sets the CV depth, and the function in brackets keeps its last value.
 - **SEED button:** with a clock patched, a press changes the pattern. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the last bar recorded. Feedback isn't recorded while frozen.

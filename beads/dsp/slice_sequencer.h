@@ -45,7 +45,7 @@ namespace beads {
 struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
   float offset;  // 0 to 1: up to one loop.
-  float size;  // Duration, reversed when negative.
+  float size;  // Duration, reversed when negative. Infinite at both ends.
   float shape;  // Negative: decay. Positive: ratchets.
   float fill;  // Negative: drops. Positive: rolls.
   float disorder;  // Negative: neighbouring slices. Positive: any slice.
@@ -54,11 +54,23 @@ struct SliceParameters {
   float evolution;  // Negative: goes back to the base pattern each phrase.
 };
 
+enum SliceEventType {
+  SLICE_EVENT_HIT,
+  // The previous hit goes on during this step.
+  SLICE_EVENT_CONTINUATION,
+  // There are no hits: the loop goes on during this step.
+  SLICE_EVENT_LOOP
+};
+
 struct SliceEvent {
+  SliceEventType type;
   float time;  // In steps, since the beginning of the step.
   int slice;
-  float start;  // Position in the slice, from 0 to 1.
+  // Position in the slice, from 0 to 1. From its end when played in reverse for
+  // an infinite duration.
+  float start;
   float duration;  // In steps.
+  bool infinite;  // Until the next step, which may prolong it.
   bool reverse;
 };
 
@@ -67,7 +79,7 @@ class SliceSequencer {
   SliceSequencer() { }
   ~SliceSequencer() { }
 
-  enum { MAX_EVENTS = 32 };
+  enum { MAX_EVENTS = 33 };
 
   void Init();
   void StartStep(int step, int loop, bool restarted, const SliceParameters& p);
@@ -98,10 +110,21 @@ class SliceSequencer {
   int CountHits(int phrase_step) const;
   int CountFillHits(int step, float fill, int hits, int* first_step) const;
   float Random(int step, int purpose) const;
+  void Loop(int phrase_step, int loop, int offset, bool reverse);
+  void Continue(int loop);
 
   int rhythm_;
   uint32_t bar_;
   uint32_t generation_[kStepsPerBar];
+
+  // The last hit, when its duration is infinite.
+  bool infinite_;
+  bool held_;
+  bool held_reverse_;
+  SliceEventType held_type_;
+  int held_slice_;
+  float held_position_;  // In steps, at the beginning of the current step.
+
   int num_events_;
   SliceEvent event_[MAX_EVENTS];
 

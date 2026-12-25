@@ -69,6 +69,7 @@ class Slicer {
     loop_ = kLoopSteps;
     next_event_ = 0;
     gate_ = 0;
+    current_ = 0;
     std::fill(&slice_[0], &slice_[kStepsPerPhrase], Slice());
     std::fill(&voice_[0], &voice_[NUM_VOICES], Voice());
   }
@@ -140,10 +141,11 @@ class Slicer {
   };
 
   struct Voice {
-    Voice() : active(false), position(0), direction(1), duration(0), gain(0.0f),
+    Voice() : active(false), infinite(false), position(0), direction(1), duration(0), gain(0.0f),
         gain_increment(0.0f), envelope(0.0f), decay(1.0f), next_slice(-1),
         next_steps(0.0f), next_duration(0) { }
     bool active;
+    bool infinite;
     int64_t position;
     int direction;
     int duration;  // In samples, until the fade-out.
@@ -240,57 +242,95 @@ class Slicer {
     if (!Find(e.slice)) {
       return;
     }
-    Release(fade_);
-    gate_ = gate_duration_;
-    float decay = 1.0f;
-    if (shape < -0.05f) {
-      // Time constant: from 4 steps to 1/16 of a step.
-      const float amount = std::min((-shape - 0.05f) / 0.95f, 1.0f);
-      decay = 1.0f - 1.0f / (clock_.period() * \
-          stmlib::SemitonesToRatio(12.0f * (2.0f - 6.0f * amount)));
-    }
-    StartVoice(e.slice, e.start, e.duration, INT32_MAX, e.reverse, 1.0f, decay);
-  }
 
-  // duration is in samples, and limits the time spent on the given number of
-  // steps when they were recorded at a slower tempo.
-  inline void StartVoice(
-      int slice,
-      float start,
-      float steps,
-      int duration,
-      bool reverse,
-      float envelope,
-      float decay) {
-    const Slice* s = Find(slice);
-    if (!s) {
-      return;
-    }
-    if (duration == INT32_MAX) {
-      duration = int(steps * clock_.period());
-    }
-    // Pick the voice closest to its end.
-    Voice* v = &voice_[0];
-    for (int i = 0; i < NUM_VOICES; ++i) {
-      if (!voice_[i].active) {
-        v = &voice_[i];
-        break;
-      } else if (voice_[i].gain < v->gain) {
-        v = &voice_[i];
+    float envelope = 1.0f;
+    float decay = 1.0f;
+    if (e.type == SLICE_EVENT_CONTINUATION) {
+      envelope = voice_[current_].envelope;
+      decay = voice_[current_].decay;
+    } else if (e.type == SLICE_EVENT_HIT) {
+      gate_ = gate_duration_;
+      if (shape < -0.05f) {
+        // Time constant: from 4 steps to 1/16 of a step.
+        const float amount = std::min((-shape - 0.05f) / 0.95f, 1.0f);
+        decay = 1.0f - 1.0f / (clock_.period() * \
+            stmlib::SemitonesToRatio(12.0f * (2.0f - 6.0f * amount)));
       }
     }
 
     // Reversed slices of a step or less go back to the beginning of the slice.
     // Longer ones go from its end to the previous slices.
+    float start = e.start;
+    if (e.reverse && !e.infinite) {
+      start = 1.0f - std::min(e.start + e.duration, 1.0f);
+    }
+
+    Voice v = PlanVoice(
+        e.slice,
+        start,
+        e.infinite ? 1.0f : e.duration,
+        e.infinite ? INT32_MAX : int(e.duration * clock_.period()),
+        e.reverse,
+        e.infinite,
+        envelope,
+        decay);
+
+    if (e.type != SLICE_EVENT_HIT) {
+      // Just go on, unless the recording has a seam here, or the tempo is not
+      // the same as when it was made.
+      Voice* c = &voice_[current_];
+      const int error = int(c->position - v.position) * v.direction;
+      if (c->active && c->gain_increment >= 0.0f && c->infinite &&
+          c->direction == v.direction && c->decay == v.decay &&
+          c->envelope == v.envelope && error <= fade_ / 2 &&
+          error >= -fade_ / 2) {
+        c->duration = std::max(v.duration - error, 0);
+        c->next_slice = v.next_slice;
+        c->next_steps = v.next_steps;
+        c->next_duration = v.next_duration;
+        return;
+      }
+    }
+    Release(fade_);
+    StartVoice(v);
+  }
+
+  inline void StartVoice(const Voice& v) {
+    // Pick the voice closest to its end.
+    int index = 0;
+    for (int i = 0; i < NUM_VOICES; ++i) {
+      if (!voice_[i].active) {
+        index = i;
+        break;
+      } else if (voice_[i].gain < voice_[index].gain) {
+        index = i;
+      }
+    }
+    voice_[index] = v;
+    current_ = index;
+  }
+
+  // start is a fraction of the slice, from its end if reversed. duration is in
+  // samples, and limits the time spent on the given number of steps when they
+  // were recorded at a slower tempo. The slice must be available.
+  inline Voice PlanVoice(
+      int slice,
+      float start,
+      float steps,
+      int duration,
+      bool reverse,
+      bool infinite,
+      float envelope,
+      float decay) const {
+    Voice v;
+    const Slice* s = Find(slice);
     const float length = float(s->end - s->start);
-    const float end = std::min(start + steps, 1.0f);
-    float available = reverse ? end : 1.0f - start;
-    v->position = s->start + int64_t((reverse ? end : start) * length);
-    v->direction = reverse ? -1 : 1;
+    v.position = s->start + int64_t((reverse ? 1.0f - start : start) * length);
+    v.direction = reverse ? -1 : 1;
 
     // Go through consecutive steps for as long as they were recorded in a row.
+    float available = 1.0f - start;
     float span = 0.0f;
-    v->next_slice = -1;
     while (true) {
       const float taken = std::min(steps, available);
       span += taken * float(s->end - s->start);
@@ -304,8 +344,8 @@ class Slicer {
         break;
       }
       if (reverse ? next->end != s->start : next->start != s->end) {
-        v->next_slice = slice;
-        v->next_steps = steps;
+        v.next_slice = slice;
+        v.next_steps = steps;
         break;
       }
       s = next;
@@ -315,18 +355,20 @@ class Slicer {
     // Last a bit longer than necessary: the next event, if it comes right
     // after this one, will do the fade-out.
     const int recorded = int(span);
-    if (v->next_slice >= 0 && duration > recorded) {
-      v->next_duration = duration - recorded;
-      v->duration = recorded;
+    if (v.next_slice >= 0 && duration > recorded) {
+      v.next_duration = duration - recorded;
+      v.duration = recorded;
     } else {
-      v->next_slice = -1;
-      v->duration = std::min(duration, recorded) + (reverse ? 0 : fade_);
+      v.next_slice = -1;
+      v.duration = std::min(duration, recorded) + \
+          (reverse && !infinite ? 0 : fade_);
     }
-    v->active = true;
-    v->gain = 0.0f;
-    v->gain_increment = 1.0f / float(fade_);
-    v->envelope = envelope;
-    v->decay = decay;
+    v.active = true;
+    v.infinite = infinite;
+    v.gain_increment = 1.0f / float(fade_);
+    v.envelope = envelope;
+    v.decay = decay;
+    return v;
   }
 
   template<typename DelayLineType>
@@ -342,15 +384,16 @@ class Slicer {
     } else if (v->gain_increment >= 0.0f) {
       const Voice ended = *v;
       FadeOut(v, fade_);
-      if (ended.next_slice >= 0) {
-        StartVoice(
+      if (ended.next_slice >= 0 && Find(ended.next_slice)) {
+        StartVoice(PlanVoice(
             ended.next_slice,
             0.0f,
             ended.next_steps,
             ended.next_duration,
             ended.direction < 0,
+            ended.infinite,
             ended.envelope,
-            ended.decay);
+            ended.decay));
       }
     }
 
@@ -396,6 +439,7 @@ class Slicer {
   int loop_;
   int next_event_;
   int gate_;
+  int current_;  // The last voice started.
 
   Slice slice_[kStepsPerPhrase];
   Voice voice_[NUM_VOICES];

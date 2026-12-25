@@ -40,6 +40,9 @@ using namespace stmlib;
 
 const float kDeadZone = 0.05f;
 
+// The duration is infinite beyond this point of either side of SIZE.
+const float kInfiniteSize = 0.94f;
+
 // First step on the left.
 const char* const kPatterns[] = {
   "x....x....x.....",  // Euclidean 3
@@ -85,6 +88,12 @@ inline float HashToFloat(uint32_t h) {
 void SliceSequencer::Init() {
   rhythm_ = RHYTHM_SILENCE;
   bar_ = 0;
+  infinite_ = false;
+  held_ = false;
+  held_reverse_ = false;
+  held_type_ = SLICE_EVENT_HIT;
+  held_slice_ = 0;
+  held_position_ = 0.0f;
   num_events_ = 0;
   Restore();
 }
@@ -165,6 +174,43 @@ int SliceSequencer::CountFillHits(
   return max(hits, level == 3 && remaining > 4 ? 2 : speed[level]);
 }
 
+// Plays the loop in time with the clock, without any hit.
+void SliceSequencer::Loop(int phrase_step, int loop, int offset, bool reverse) {
+  if (!(held_ && held_type_ == SLICE_EVENT_LOOP) &&
+      phrase_step % kStepsPerBeat) {
+    // Start on a beat.
+    if (held_) {
+      Continue(loop);
+    }
+    return;
+  }
+  const int step = phrase_step % loop;
+  held_ = true;
+  held_type_ = SLICE_EVENT_LOOP;
+  held_reverse_ = reverse;
+  held_slice_ = ((reverse ? loop - 1 - step : step) + offset) % loop;
+  held_position_ = 0.0f;
+  Continue(loop);
+}
+
+// Prolongs what was played during the previous step.
+void SliceSequencer::Continue(int loop) {
+  const int steps = int(held_position_ + 0.001f);
+  held_position_ = max(held_position_ - float(steps), 0.0f);
+  held_slice_ += held_reverse_ ? loop - steps % loop : steps;
+  held_slice_ %= loop;
+
+  SliceEvent* e = &event_[num_events_++];
+  e->type = held_type_ == SLICE_EVENT_LOOP
+      ? SLICE_EVENT_LOOP : SLICE_EVENT_CONTINUATION;
+  e->time = 0.0f;
+  e->slice = held_slice_;
+  e->start = held_position_;
+  e->duration = 1.0f;
+  e->infinite = true;
+  e->reverse = held_reverse_;
+}
+
 void SliceSequencer::StartStep(
     int phrase_step,
     int loop,
@@ -190,10 +236,21 @@ void SliceSequencer::StartStep(
     ++generation_[step];
   }
 
+  const float size = Amount(p.size);
+  infinite_ = size > (infinite_ ? kInfiniteSize - 0.02f : kInfiniteSize);
+  held_ = held_ && infinite_ && !restarted;
+  held_position_ += 1.0f;
+  const int offset = min(int(p.offset * float(loop)), loop - 1);
+
   int roll_step;
   const int hits = CountFillHits(
       phrase_step, p.fill, CountHits(phrase_step), &roll_step);
   if (!hits) {
+    if (infinite_ && rhythm_ == RHYTHM_SILENCE) {
+      Loop(phrase_step, loop, offset, p.size < 0.0f);
+    } else if (held_) {
+      Continue(loop);
+    }
     return;
   }
 
@@ -203,7 +260,7 @@ void SliceSequencer::StartStep(
     disorder = max(disorder, max(0.25f, 0.5f * evolution));
   }
   const int origin = roll_step >= 0 ? roll_step : phrase_step;
-  int slice = origin + min(int(p.offset * float(loop)), loop - 1);
+  int slice = origin + offset;
   if (roll_step < 0 && Random(step, RANDOM_DISORDER) < disorder) {
     const float r = Random(step, RANDOM_SLICE);
     if (p.disorder < -kDeadZone) {
@@ -216,7 +273,8 @@ void SliceSequencer::StartStep(
   slice %= loop;
 
   // For how long: from 1/8 of a step around noon, to a bar.
-  float duration = SemitonesToRatio(12.0f * (7.0f * Amount(p.size) - 3.0f));
+  float duration = SemitonesToRatio(
+      12.0f * (7.0f * min(size / kInfiniteSize, 1.0f) - 3.0f));
   const float deviation = Amount(p.deviation);
   if (p.deviation > 0.0f && deviation > 0.0f) {
     duration *= SemitonesToRatio(
@@ -227,6 +285,11 @@ void SliceSequencer::StartStep(
   float delay = step & 1 ? 0.5f * Amount(p.swing) : 0.0f;
   if (p.deviation < 0.0f) {
     delay += (1.0f - delay) * 0.5f * deviation * Random(step, RANDOM_TIMING);
+  }
+
+  // What was playing goes on until a late hit.
+  if (held_ && delay > 0.0f) {
+    Continue(loop);
   }
 
   // Ratchets.
@@ -240,13 +303,24 @@ void SliceSequencer::StartStep(
   for (int i = 0; i < hits; ++i) {
     for (int j = 0; j < repeats && num_events_ < MAX_EVENTS; ++j) {
       SliceEvent* e = &event_[num_events_++];
+      e->type = SLICE_EVENT_HIT;
       e->time = delay + float(i * repeats + j) * interval;
       e->slice = slice;
       // Hits on 1/32 and 1/64 play the slice in order; rolls and ratchets repeat it.
       e->start = roll_step >= 0 ? 0.0f : float(i) / float(hits);
       e->duration = duration;
+      e->infinite = infinite_;
       e->reverse = p.size < 0.0f;
     }
+  }
+
+  if (infinite_) {
+    const SliceEvent& last = event_[num_events_ - 1];
+    held_ = true;
+    held_type_ = SLICE_EVENT_HIT;
+    held_reverse_ = last.reverse;
+    held_slice_ = last.slice;
+    held_position_ = last.start - last.time;
   }
 }
 

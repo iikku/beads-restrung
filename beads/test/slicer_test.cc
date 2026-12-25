@@ -307,6 +307,92 @@ void TestStopAndRestart() {
   CHECK(processor.slicer_.clock().step() == step + 1);
 }
 
+// SIZE at either end: what is played goes on until the next hit.
+void TestInfinite() {
+  test_checker.Start("TestInfinite");
+  {
+    // Without hits: the input, one bar later.
+    Rig r(Processor::MEDIA_DIGITAL, false, 150.0);
+    r.source = &Mixed;
+    r.p.density = 0.5f;
+    r.p.size = 1.0f;
+    r.p.shape = -1.0f;  // No hits, no envelope.
+    r.Run(6.0);
+    const long bar = 4800 * 16;
+    float error = 0.0f;
+    for (long i = 2 * bar + 1000; i < long(r.out.size()); ++i) {
+      error = max(error, fabsf(r.out[i] - kWet * r.in[i - bar - 215]));
+    }
+    CHECK(error < 0.001f);
+    // Back to silence.
+    r.p.size = 0.8f;
+    r.Run(0.3);
+    const long silent = r.t;
+    r.Run(1.0);
+    CHECK(r.Peak(silent, r.t) == 0.0f);
+  }
+  // A frozen loop follows the clock, slower or faster.
+  const double bpm[] = { 140.0, 100.0, 137.3, 170.0 };
+  for (int i = 0; i < 4; ++i) {
+    Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
+    r.source = &Hits;
+    r.p.density = 0.5f;
+    r.p.size = 1.0f;
+    r.Run(5.0);
+    r.frozen = true;
+    r.Run(2.0);
+    r.set_bpm(bpm[i]);
+    r.Run(1.0);
+    const size_t first = r.pulses.size();
+    r.Run(8.0);
+    bool ok = true;
+    float early = 0.0f;
+    for (size_t j = first; j + 1 < r.pulses.size(); ++j) {
+      ok = ok && Heard(r, j) == int(j % 16);
+      early = max(early, r.Peak(r.pulses[j] - 700, r.pulses[j]));
+    }
+    CHECK(ok);
+    // No attack is heard before its time, then again.
+    CHECK(early < 0.03f);
+  }
+  {
+    // One hit per bar, and none in the last bar: the bar is played in full.
+    Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
+    r.source = &Hits;
+    r.p.density = 0.475f * 6.5f / 8.0f;
+    r.p.fill = -1.0f;
+    r.p.size = 1.0f;
+    r.Run(18.0);
+    bool ok = true;
+    for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
+      ok = ok && Heard(r, i) == int(i % 16);
+    }
+    CHECK(ok);
+  }
+  // Without gaps, also in reverse, and with late hits.
+  for (int i = 0; i < 8; ++i) {
+    Rig r(Processor::MEDIA_DIGITAL, false, i & 1 ? 90.0 : 170.0);
+    r.source = &Sine;
+    r.p.size = i & 2 ? -1.0f : 1.0f;
+    r.p.density = i & 4 ? 0.475f * 7.5f / 8.0f : 0.5f;
+    r.p.deviation = i & 4 ? -1.0f : 0.0f;
+    r.Run(8.0);
+    for (int frozen = 0; frozen < 2; ++frozen) {
+      r.frozen = frozen;
+      r.Run(1.0);
+      const long start = r.t;
+      r.Run(12.0);
+      float lowest = 1.0f;
+      for (long j = start; j + 960 < r.t; j += 240) {
+        lowest = min(lowest, r.Peak(j, j + 960));
+      }
+      printf("Infinite %d, frozen %d: lowest peak in 20ms %.3f\n", i, frozen,
+          lowest);
+      CHECK(lowest > 0.2f);
+    }
+  }
+}
+
 // Nothing but smooth transitions, whatever happens. A sine wave has no sudden
 // step of its own.
 void TestNoClicks() {
@@ -324,6 +410,12 @@ void TestNoClicks() {
             values[j] = j < 2
                 ? Random::GetFloat() : 2.0f * Random::GetFloat() - 1.0f;
           }
+        }
+        if (Random::GetFloat() < 0.2f) {
+          r.p.density = 0.5f;
+        }
+        if (Random::GetFloat() < 0.3f) {
+          r.p.size = Random::GetFloat() < 0.5f ? 1.0f : -1.0f;
         }
         if (Random::GetFloat() < 0.2f) {
           r.set_bpm(60.0 + 200.0 * Random::GetFloat());
@@ -548,6 +640,7 @@ int main() {
   TestTiming();
   TestOffsetFreezeAndDivisions();
   TestStopAndRestart();
+  TestInfinite();
   TestNoClicks();
   TestFeedbackIsBounded();
   TestFrozenWithoutClock();
