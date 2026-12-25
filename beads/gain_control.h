@@ -24,10 +24,11 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Converts raw 32-bit data from the codec into a FloatFrame, by applying
-// the correct gain constant. Also responsible for filling in right
-// channel data with left channel data (or the opposite) when either channel
-// is left unpatched.
+// Converts raw 32-bit data from the codec into a FloatFrame, at a fixed gain of
+// 0 dB: full scale on the converter is 1.0. Also responsible for filling in
+// right channel data with left channel data (or the opposite) when either
+// channel is left unpatched, and for measuring the level shown on the input
+// LED.
 
 #ifndef BEADS_GAIN_CONTROL_H_
 #define BEADS_GAIN_CONTROL_H_
@@ -44,63 +45,29 @@ class GainControl {
   GainControl() { }
   ~GainControl() { }
   
-  enum State {
-    GAIN_CONTROL_STATE_IGNORE_FIRST_SAMPLES,
-    GAIN_CONTROL_STATE_ENABLED,
-    GAIN_CONTROL_STATE_DONE
-  };
-  
-  enum SoftClippingMode {
-    SOFT_CLIPPING_MODE_OFF,
-    SOFT_CLIPPING_MODE_ON,
-    SOFT_CLIPPING_MODE_DYNAMIC
-  };
-  
-  void Init(float sample_rate, SoftClippingMode soft_clipping_mode, bool reset);
-  
-  void Restart() {
-    time_ = ignore_time_;
-  }
+  void Init(float sample_rate);
   
   void Process(
       bool active,
-      uint8_t gain,
       bool left_normalization,
       bool right_normalization,
       const Codec::Frame* in,
       FloatFrame* out,
       size_t size);
 
+  // Full brightness where the recording limiter starts working. With no gain
+  // to push the signal beyond the converter's range, 1.0 is never exceeded.
   inline uint8_t vu_meter() const {
-    float intensity = peak_ * gain_;
-    if (intensity > 1.0f) {
+    if (peak_ >= 0.95f) {
       return 255;
     } else {
-      return uint8_t(192.0f * intensity * intensity);
+      return uint8_t(192.0f * peak_ * peak_);
     }
-  }
-  
-  inline bool adjusting() const {
-    return time_ < active_time_ && time_ > 0 && auto_gain_;
   }
 
  private:
   float peak_;
-  float agc_peak_;
-  float stable_agc_peak_;
-  float gain_;
-
-  float soft_clipping_amount_;
-  SoftClippingMode soft_clipping_mode_;
-  
-  bool auto_gain_;
-  float manual_gain_;
-  
   float one_hertz_;
-  
-  size_t time_;
-  size_t ignore_time_;
-  size_t active_time_;
   
   DISALLOW_COPY_AND_ASSIGN(GainControl);
 };

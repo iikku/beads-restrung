@@ -206,7 +206,7 @@ class GranularPlayer {
 #ifdef DWT_CALIBRATION
   template<typename DelayLine>
   void PrepareCalibration(DelayLine* line, unsigned block) {
-    const unsigned kGrains = 32;
+    const unsigned kGrains = num_grains;
     const unsigned kGrainStride = 337;
     const unsigned kBlockStride = 19;
     const unsigned kDelayRange = 16000;

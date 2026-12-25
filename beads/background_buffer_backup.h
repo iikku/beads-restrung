@@ -44,7 +44,7 @@ class BackgroundBufferBackup {
   void Init(Processor* processor, Settings* settings);
   bool Load();
   void Process(bool freeze_state);
-  // Main loop in synth mode, where Process doesn't run.
+  // Called by Process: saves a thaw refused for a low supply.
   void RetryThaw();
   
   void EraseSector();

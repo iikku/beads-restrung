@@ -199,7 +199,7 @@ inline void PrepareSynthetic(
     Processor& processor, uint8_t* delay_buffer_1, size_t delay_buffer_1_size,
     uint8_t* delay_buffer_2, size_t delay_buffer_2_size,
     uint16_t* reverb_buffer,
-    bool& synth_mode, Parameters& p, ModulatedParameter& d,
+    Parameters& p, ModulatedParameter& d,
     Processor::MixParameters& m, SeedButtonState& seed_button_state,
     stmlib::GateFlags*& seed_input, stmlib::GateFlags* seed, bool* freeze,
     FloatFrame* float_in, size_t size, Callback& callback) {
@@ -216,7 +216,6 @@ inline void PrepareSynthetic(
     processor.Configure(Processor::MEDIA_DIGITAL, false);
     stmlib::Random::Seed(kStimulusSeed);
   }
-  synth_mode = false;
   p = Parameters();
   p.time.base = kSyntheticMidpoint;
   p.size.base = kSyntheticSize;

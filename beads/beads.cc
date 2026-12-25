@@ -40,7 +40,6 @@
 #include "beads/drivers/system.h"
 #include "beads/drivers/watchdog.h"
 #include "beads/dsp/processor.h"
-#include "beads/dsp/synth.h"
 #include "beads/factory_test.h"
 #include "beads/gain_control.h"
 #include "beads/normalization_detector.h"
@@ -71,7 +70,6 @@ NormalizationDetector normalization_detector;
 Processor processor;
 SeedInput seed_input;
 Settings settings;
-Synth synth;
 Ui ui;
 
 volatile bool ready = false;
@@ -139,8 +137,8 @@ void UsageFault_Handler() {
 
 
 // This counter is used to temporarily blank the codec output and disable
-// the AGC while the normalization detection system is still catching up with
-// a codec restart.
+// the level meter while the normalization detection system is still catching
+// up with a codec restart.
 int codec_transition_frames;
 // The running rate, or 0 while stopped.
 int codec_sample_rate;
@@ -151,9 +149,6 @@ uint32_t codec_retry_time;
 volatile bool codec_fade;
 volatile float codec_fade_gain;
 float codec_fade_previous_gain;
-bool synth_mode;
-bool synth_fade;
-int synth_mode_start_time;
 
 GateFlags previous_seed;
 stmlib::DelayLine<Codec::Event, 256> event_delay;
@@ -216,12 +211,11 @@ void Process(
     previous_seed = GATE_FLAG_LOW;
   }
   ui.set_seed_led_state(seed_block && !codec_transition_frames);
-  ui.set_overwrite_reserve(synth_mode ? 1.0f : processor.overwrite_reserve());
+  ui.set_overwrite_reserve(processor.overwrite_reserve());
   
-  // Conversion of input samples into floats, (with automatic gain control).
+  // Conversion of input samples into floats, at 0 dB.
   gain_control.Process(
       !codec_transition_frames,
-      settings.state().gain,
       normalization_detector.normalized(
           NORMALIZATION_DETECTOR_CHANNEL_AUDIO_LEFT),
       normalization_detector.normalized(
@@ -309,8 +303,8 @@ void Process(
     dwt_calibration::PrepareSynthetic(
         processor, delay_buffer_1, sizeof(delay_buffer_1),
         delay_buffer_2, sizeof(delay_buffer_2), reverb_buffer,
-        synth_mode, p, d, m, seed_button_state,
-        seed_input, seed, freeze, float_in, size, calibration_callback);
+        p, d, m, seed_button_state, seed_input, seed,
+        freeze, float_in, size, calibration_callback);
   }
 #endif  // DWT_CALIBRATION
   // Fade out while main waits to restart the codec.
@@ -327,37 +321,20 @@ void Process(
   } else if (codec_fade_gain < 1.0f) {
     codec_fade_gain = min(1.0f, codec_fade_gain + kCodecFadeStep);
   }
-  if (synth_mode) {
-    synth.LimitGrainInterval();
+  processor.LimitGrainInterval();
 #ifdef DWT_CALIBRATION
-    const uint32_t calibration_start = dwt_calibration::Read();
+  const uint32_t calibration_start = dwt_calibration::Read();
 #endif  // DWT_CALIBRATION
-    synth.Render(
-        seed_button_state,
-        seed_input,
-        freeze,
-        Synth::Resolution(settings.state().media),
-        d, p, m,
-        float_out, size);
+  processor.Process(
+      seed_button_state,
+      seed_input,
+      freeze,
+      d, p, m,
+      float_in,
+      float_out, size);
 #ifdef DWT_CALIBRATION
-    dwt_calibration::Record(1, dwt_calibration::Read() - calibration_start);
+  dwt_calibration::Record(1, dwt_calibration::Read() - calibration_start);
 #endif  // DWT_CALIBRATION
-  } else {
-    processor.LimitGrainInterval();
-#ifdef DWT_CALIBRATION
-    const uint32_t calibration_start = dwt_calibration::Read();
-#endif  // DWT_CALIBRATION
-    processor.Process(
-        seed_button_state,
-        seed_input,
-        freeze,
-        d, p, m,
-        float_in,
-        float_out, size);
-#ifdef DWT_CALIBRATION
-    dwt_calibration::Record(1, dwt_calibration::Read() - calibration_start);
-#endif  // DWT_CALIBRATION
-  }
   
   if (codec_fade_previous_gain != 1.0f || codec_fade_gain != 1.0f) {
     ParameterInterpolator gain(
@@ -373,9 +350,6 @@ void Process(
     float r = float_out[i].r;
     CONSTRAIN(l, -1.0f, 0.999999f);
     CONSTRAIN(r, -1.0f, 0.999999f);
-    if (fabsf(l) > 0.01f || fabsf(r) > 0.01f) {
-      synth_mode_start_time = 0;
-    }
     out[i].l = static_cast<int32_t>(l * 2147483648.0f);
     out[i].r = static_cast<int32_t>(r * 2147483648.0f);
   }
@@ -393,20 +367,10 @@ void StartCodec(int sr, Codec::FillBufferCallback callback) {
   }
 }
 
-void ConfigureAndStartCodec(bool new_synth_mode, bool reset_gain_control) {
-  int sr = new_synth_mode ? 48000 : int(processor.sample_rate());
-  synth_mode = new_synth_mode;
-  synth_fade = false;
-  synth_mode_start_time = 0;
+void ConfigureAndStartCodec() {
+  int sr = int(processor.sample_rate());
 
-  gain_control.Init(
-      float(sr),
-      processor.media() == Processor::MEDIA_DIRTY_TAPE
-          ? GainControl::SOFT_CLIPPING_MODE_ON
-          : (processor.media() == Processor::MEDIA_CLEAN_TAPE
-                ? GainControl::SOFT_CLIPPING_MODE_DYNAMIC
-                : GainControl::SOFT_CLIPPING_MODE_OFF),
-      reset_gain_control);
+  gain_control.Init(float(sr));
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
 
@@ -434,7 +398,6 @@ void Init() {
 #endif  // DWT_CALIBRATION
   codec_sample_rate = 0;
   codec_retry_sample_rate = 0;
-  synth_fade = false;
   codec_fade = false;
   codec_fade_gain = 1.0f;
   codec_fade_previous_gain = 1.0f;
@@ -448,7 +411,6 @@ void Init() {
   delay_buffers[2] = delay_buffer_2;
   
   processor.Init(delay_buffers, reverb_buffer);
-  synth.Init(reverb_buffer);
   background_buffer_backup.Init(&processor, &settings);
 
   ui.Init(&settings, &gain_control, &calibrator, &background_buffer_backup);
@@ -459,7 +421,7 @@ void Init() {
       &calibrator,
       &ui.switches());
   
-  gain_control.Init(48000.0f, GainControl::SOFT_CLIPPING_MODE_OFF, true);
+  gain_control.Init(48000.0f);
 
   const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
   boot_stage = BOOT_STAGE_SETTINGS;
@@ -479,8 +441,6 @@ void Init() {
 #endif  // PROFILE_INTERRUPT
     ui.set_factory_test(false);
     ui.ShowStorageStatus();
-    synth_mode_start_time = 0;
-    synth_mode = true;
   }
   ready = true;
   
@@ -488,7 +448,7 @@ void Init() {
   bool was_frozen = background_buffer_backup.Load();
   if (was_frozen) {
     ui.set_freeze_button_state(was_frozen);
-    ConfigureAndStartCodec(false, true);
+    ConfigureAndStartCodec();
   }
   boot_stage = BOOT_STAGE_RUNNING;
 }
@@ -508,8 +468,6 @@ void MonitorStateChange() {
     return;
   }
   if (ui.should_ignore_state_change() || codec_transition_frames) {
-    synth_fade = false;
-    synth_mode_start_time = 0;
     codec_fade = false;
     return;
   }
@@ -518,56 +476,38 @@ void MonitorStateChange() {
   if (codec_sample_rate &&
       (ui.freeze_button_state() || freeze_input.Read())) {
     codec_fade = false;
-    synth_fade = false;
     return;
   }
   
-  if (normalization_detector.no_input()) {
-    if (!synth_mode) {
-      if (synth_fade || (synth_mode_start_time &&
-          system_clock.milliseconds() - synth_mode_start_time >= 10000)) {
-        // Finish the fade once the quiet interval has elapsed.
-        synth_fade = true;
-        if (!FadedOut()) {
-          return;
-        }
-        if (background_buffer_backup.saving()) {
-          background_buffer_backup.Process(false);
-        }
-        codec.Pause();
-        ConfigureAndStartCodec(true, true);
-      } else if (!synth_mode_start_time) {
-        synth_mode_start_time = system_clock.milliseconds();
-        if (!synth_mode_start_time) synth_mode_start_time = 1;
-      }
-    }
-  } else {
-    synth_fade = false;
-    // Awful block of code to troubleshoot glitches related to changes of
-    // sample rate and more general codec settings.
-    //
-    // static uint32_t elapsed = 0;
-    // bool autoreset = (system_clock.milliseconds() - elapsed) >= 400;
-    // if (autoreset) {
-    //   settings.mutable_state()->media = 
-    //       (settings.mutable_state()->media + 1) % 4;
-    // }
+  // Awful block of code to troubleshoot glitches related to changes of
+  // sample rate and more general codec settings.
+  //
+  // static uint32_t elapsed = 0;
+  // bool autoreset = (system_clock.milliseconds() - elapsed) >= 400;
+  // if (autoreset) {
+  //   settings.mutable_state()->media = 
+  //       (settings.mutable_state()->media + 1) % 4;
+  // }
 
-    Processor::Media media = Processor::Media(settings.state().media);
-    bool mono = normalization_detector.mono();
-    bool media_changed = media != processor.media();
-    bool mono_changed = mono != processor.mono();
-    
-    if (synth_mode || mono_changed || media_changed) {
-      if (!FadedOut()) {
-        return;
-      }
-      // elapsed = system_clock.milliseconds();
-      codec.Pause();
-      processor.Configure(media, mono);
-      ConfigureAndStartCodec(false, mono_changed || synth_mode);
+  Processor::Media media = Processor::Media(settings.state().media);
+  // With nothing patched there is no layout to detect: keep the current one,
+  // and the recording made with it.
+  bool mono = normalization_detector.no_input()
+      ? processor.mono()
+      : normalization_detector.mono();
+  bool media_changed = media != processor.media();
+  bool mono_changed = mono != processor.mono();
+  // The codec isn't started by Init, except on a restored recording.
+  bool first_start = codec_sample_rate == 0;
+  
+  if (first_start || mono_changed || media_changed) {
+    if (!FadedOut()) {
+      return;
     }
-    synth_mode_start_time = 0;
+    // elapsed = system_clock.milliseconds();
+    codec.Pause();
+    processor.Configure(media, mono);
+    ConfigureAndStartCodec();
   }
   // Restarted, or nothing to restart after all: fade back in.
   codec_fade = false;
@@ -580,11 +520,7 @@ int main(void) {
     ui.DoEvents();
     factory_test.DoEvents();
     MonitorStateChange();
-    if (!synth_mode) {
-      background_buffer_backup.Process(ui.freeze_led_state());
-    } else if (!ui.freeze_led_state()) {
-      background_buffer_backup.RetryThaw();
-    }
+    background_buffer_backup.Process(ui.freeze_led_state());
     processor.WasteCPUCycles(16);
   }
 }

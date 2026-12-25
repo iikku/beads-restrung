@@ -36,7 +36,13 @@
 
 namespace beads {
 
-class DelayGranularPlayer : public GranularPlayer<DelayGrain, 32> {
+// Upper limit on the CPU load of the granular engine: all of these grains,
+// including those being faded out to make room for new ones, can be rendered
+// at the same time. The original firmware uses 32 at 480 MHz; this one runs at
+// 400 MHz. Must be more than 4, the number of candidates for stealing.
+const int kMaxNumGrains = 24;
+
+class DelayGranularPlayer : public GranularPlayer<DelayGrain, kMaxNumGrains> {
  public:
   DelayGranularPlayer() { }
   ~DelayGranularPlayer() { }

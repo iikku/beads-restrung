@@ -157,11 +157,7 @@ void Ui::Poll() {
     p->ProcessUIRate();
     if (p->editing_hidden_parameter()) {
       State* state = settings_->mutable_state();
-      if (chord_modifier(SWITCH_MEDIA)) {
-        // Big hack to prevent the long press detection to fire!
-        press_time_[SWITCH_MEDIA] = system_clock.milliseconds();
-        state->gain = 1.0f + p->hidden_parameter() * 255.0f;
-      } else if (chord_modifier(SWITCH_ASSIGN)) {
+      if (chord_modifier(SWITCH_ASSIGN)) {
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
       }
@@ -185,9 +181,6 @@ void Ui::UpdateLeds() {
   int triangle = (system_clock.milliseconds() & 2047) >> 2;
   triangle = triangle >= 256 ? 511 - triangle : triangle;
 
-  bool adjusting_manual_gain = chord_modifier(SWITCH_MEDIA) && \
-      assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].editing_hidden_parameter();
-  
   switch (mode_) {
     case MODE_PANIC:
     case MODE_STORAGE_WARNING:
@@ -220,14 +213,10 @@ void Ui::UpdateLeds() {
       {
         const State& state = settings_->state();
         
-        if (adjusting_manual_gain) {
-          leds_.set_meter(0.05f + 0.95f * float(state.gain) / 256.0f);
-        } else {
-          Leds::Color media_color = media_palette_[state.media];
-          const float brightness = overwrite_reserve_ * \
-              (state.monophonic_mode ? 0.5f : 1.0f);
-          leds_.set_media(media_color, brightness);
-        }
+        Leds::Color media_color = media_palette_[state.media];
+        const float brightness = overwrite_reserve_ * \
+            (state.monophonic_mode ? 0.5f : 1.0f);
+        leds_.set_media(media_color, brightness);
         
         if (mode_ == MODE_DISPLAY_AUTOSAVE) {
           leds_.set(LED_FREEZE, state.disable_autosave ? 16 : 64);
@@ -296,11 +285,7 @@ void Ui::UpdateLeds() {
   }
   
   if (mode_ != MODE_FACTORY_TEST && !showing_storage_status()) {
-    if (gain_control_->adjusting()) {
-      leds_.set(LED_VU_METER, (system_clock.milliseconds() & 128) ? 128 : 0);
-    } else {
-      leds_.set(LED_VU_METER, gain_control_->vu_meter());
-    }
+    leds_.set(LED_VU_METER, gain_control_->vu_meter());
   }
   leds_.Write();
 }
@@ -410,10 +395,6 @@ void Ui::OnSwitchPressed(const Event& e) {
       seed_button_state_ = true;
       break;
       
-    case SWITCH_MEDIA:
-      assignable_cv_pot_[0].Lock();
-      break;
-      
     case SWITCH_ASSIGN:
       for (int i = 0; i < MIX_PARAMETER_LAST; ++i) {
         assignable_cv_pot_[i].Lock();
@@ -473,28 +454,14 @@ void Ui::OnSwitchReleased(const Event& e) {
 
     case SWITCH_MEDIA:
       {
-        if (!assignable_cv_pot_[0].editing_hidden_parameter()) {
-          if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
-            NextCalibrationStep();
-          } else {
-            if (uint32_t(e.data) >= long_press_duration[SWITCH_MEDIA]) {
-              State* state = settings_->mutable_state();
-              if (state->gain != 0) {
-                state->gain = 0;
-                settings_->SaveState();
-              }
-              gain_control_->Restart();
-            } else {
-              State* state = settings_->mutable_state();
-              state->media = (state->media + 3) % 4;
-              settings_->SaveState();
-            }
-          }
-        } else {
-          // Save the manual gain settings.
+        if (mode_ >= MODE_CALIBRATION_1 && mode_ <= MODE_CALIBRATION_4) {
+          NextCalibrationStep();
+        } else if (uint32_t(e.data) < long_press_duration[SWITCH_MEDIA]) {
+          // A long press does nothing.
+          State* state = settings_->mutable_state();
+          state->media = (state->media + 3) % 4;
           settings_->SaveState();
         }
-        assignable_cv_pot_[0].Unlock();
       }
       break;
 
