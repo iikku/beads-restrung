@@ -320,7 +320,7 @@ void TestClockAndControls() {
   Module m(3, 0);
   m.left = m.right = true;
   m.level = 0.1f;
-  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 6000;
+  PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 9700;
   PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 40000;
   m.Run(1000);
   // Nothing in SEED: 120 BPM.
@@ -372,7 +372,7 @@ void TestRestoredRecording() {
   test_checker.Start("TestRestoredRecording");
   for (int media = 0; media < 4; ++media) {
     Module m(media, 0);
-    PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 6000;
+    PotsAdc::values_[POTS_ADC_CHANNEL_DENSITY] = 9700;
     PotsAdc::values_[POTS_ADC_CHANNEL_SIZE] = 40000;
     PotsAdc::values_[POTS_ADC_CHANNEL_DRY_WET] = 65535;
     m.left = m.right = true;

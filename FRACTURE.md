@@ -17,7 +17,7 @@ The loop is one bar. If a bar doesn't fit in the buffer, it drops to 8, 4, 2 or 
 
 | Control | Counter-clockwise | Noon | Clockwise |
 |---|---|---|---|
-| DENSITY | 1/1, 1/2, 1/4, 1/8, 1/16, 1/32 | Silent | Ten patterns, sparse to busy |
+| DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME | No offset | Half a loop | Offset of almost one loop |
 | SIZE | Longer, reversed | 1/8 of a sixteenth | Longer, up to a bar |
 | SHAPE | Shorter decay | Whole slice | Ratchets: 2, 3, 4, 6, 8 |

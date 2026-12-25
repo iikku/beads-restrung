@@ -52,7 +52,7 @@ static Processor processor;
 SliceParameters Neutral() {
   SliceParameters p;
   memset(&p, 0, sizeof(p));
-  p.density = 0.1f;  // 1/16
+  p.density = 0.148f;  // 1/16
   p.size = 0.6f;
   return p;
 }
@@ -501,16 +501,18 @@ void TestRhythms() {
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  const int divisions[] = { 32, 16, 8, 4, 2, 1 };
-  for (int i = 0; i < 6; ++i) {
-    p.density = 0.475f * (float(i) + 0.5f) / 6.0f;
-    CHECK(Hits(&s, p, 0, 16) == divisions[i]);
+  // In two bars.
+  const int divisions[] = { 128, 64, 32, 16, 8, 4, 2, 1 };
+  for (int i = 0; i < 8; ++i) {
+    p.density = 0.475f * (float(i) + 0.5f) / 8.0f;
+    CHECK(Hits(&s, p, 0, 32) == divisions[i]);
+    CHECK(Hits(&s, p, 32, 64) == divisions[i]);
   }
   p.density = 0.5f;
   CHECK(Hits(&s, p, 0, 64) == 0);
-  const int patterns[] = { 3, 5, 5, 5, 6, 7, 9, 11, 13, 18 };
-  for (int i = 0; i < 10; ++i) {
-    p.density = 0.525f + 0.475f * (float(i) + 0.5f) / 10.0f;
+  const int patterns[] = { 3, 5, 5, 5, 6, 7, 9, 11, 13, 18, 36 };
+  for (int i = 0; i < 11; ++i) {
+    p.density = 0.525f + 0.475f * (float(i) + 0.5f) / 11.0f;
     CHECK(Hits(&s, p, 0, 16) == patterns[i]);
   }
 
@@ -528,7 +530,13 @@ void TestRhythms() {
   CHECK(Hits(&s, p, 0, 16) == 128);
   p.density = 0.0f;
   p.swing = p.disorder = p.deviation = 1.0f;
-  CHECK(Hits(&s, p, 0, 16) == 256);
+  CHECK(Hits(&s, p, 0, 16) == 512);
+
+  // A fill never slows down a fast rhythm.
+  p = Neutral();
+  p.density = 0.0f;
+  p.fill = 0.2f;
+  CHECK(Hits(&s, p, 0, 64) == 256);
 }
 
 int main() {

@@ -52,6 +52,7 @@ const char* const kPatterns[] = {
   "x.xx.xx.xx.xx.xx",  // Euclidean 11
   "x.xxxx.xxxx.xxxx",  // Euclidean 13
   "xxxxxxxxxxxxxxxx",  // Ends in a 1/32 roll
+  "xxxxxxxxxxxxxxxx",  // Twice as fast: 1/32, ends in a 1/64 roll
 };
 
 enum RandomPurpose {
@@ -120,15 +121,19 @@ void SliceSequencer::SelectRhythm(float density) {
   }
 }
 
-int SliceSequencer::CountHits(int step) const {
+int SliceSequencer::CountHits(int phrase_step) const {
+  const int step = phrase_step % kStepsPerBar;
   if (rhythm_ == RHYTHM_SILENCE) {
     return 0;
+  } else if (rhythm_ == RHYTHM_1_64) {
+    return 4;
   } else if (rhythm_ == RHYTHM_1_32) {
     return 2;
-  } else if (rhythm_ <= RHYTHM_1_1) {
-    return step % (1 << (rhythm_ - 1)) == 0 ? 1 : 0;
-  } else if (rhythm_ == RHYTHM_LAST_PATTERN && step >= kStepsPerBar - 2) {
-    return 2;
+  } else if (rhythm_ <= RHYTHM_2_1) {
+    return phrase_step % (1 << (rhythm_ - RHYTHM_1_16)) == 0 ? 1 : 0;
+  } else if (rhythm_ >= RHYTHM_LAST_PATTERN - 1) {
+    const int hits = rhythm_ == RHYTHM_LAST_PATTERN ? 2 : 1;
+    return step >= kStepsPerBar - 2 ? 2 * hits : hits;
   }
   return kPatterns[rhythm_ - RHYTHM_FIRST_PATTERN][step] == 'x' ? 1 : 0;
 }
@@ -156,7 +161,8 @@ int SliceSequencer::CountFillHits(
   }
   *first_step = kStepsPerPhrase - length[level];
   // The longest roll speeds up half way through.
-  return level == 3 && remaining > 4 ? 2 : speed[level];
+  // A roll is never slower than the rhythm it replaces.
+  return max(hits, level == 3 && remaining > 4 ? 2 : speed[level]);
 }
 
 void SliceSequencer::StartStep(
@@ -186,7 +192,7 @@ void SliceSequencer::StartStep(
 
   int roll_step;
   const int hits = CountFillHits(
-      phrase_step, p.fill, CountHits(step), &roll_step);
+      phrase_step, p.fill, CountHits(phrase_step), &roll_step);
   if (!hits) {
     return;
   }
@@ -236,7 +242,7 @@ void SliceSequencer::StartStep(
       SliceEvent* e = &event_[num_events_++];
       e->time = delay + float(i * repeats + j) * interval;
       e->slice = slice;
-      // Hits on 1/32 play the slice in order; rolls and ratchets repeat it.
+      // Hits on 1/32 and 1/64 play the slice in order; rolls and ratchets repeat it.
       e->start = roll_step >= 0 ? 0.0f : float(i) / float(hits);
       e->duration = duration;
       e->reverse = p.size < 0.0f;

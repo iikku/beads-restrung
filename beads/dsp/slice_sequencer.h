@@ -67,7 +67,7 @@ class SliceSequencer {
   SliceSequencer() { }
   ~SliceSequencer() { }
 
-  enum { MAX_EVENTS = 16 };
+  enum { MAX_EVENTS = 32 };
 
   void Init();
   void StartStep(int step, int loop, bool restarted, const SliceParameters& p);
@@ -82,18 +82,20 @@ class SliceSequencer {
   inline const SliceEvent& event(int i) const { return event_[i]; }
 
  private:
-  // 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, silence, then the patterns.
+  // 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1, 2/1, silence, then the patterns.
   enum {
-    RHYTHM_1_32 = 0,
-    RHYTHM_1_1 = 5,
-    RHYTHM_SILENCE = 6,
-    RHYTHM_FIRST_PATTERN = 7,
-    RHYTHM_LAST_PATTERN = 16,
+    RHYTHM_1_64 = 0,
+    RHYTHM_1_32 = 1,
+    RHYTHM_1_16 = 2,
+    RHYTHM_2_1 = 7,
+    RHYTHM_SILENCE = 8,
+    RHYTHM_FIRST_PATTERN = 9,
+    RHYTHM_LAST_PATTERN = 19,
     NUM_RHYTHMS
   };
 
   void SelectRhythm(float density);
-  int CountHits(int step) const;
+  int CountHits(int phrase_step) const;
   int CountFillHits(int step, float fill, int hits, int* first_step) const;
   float Random(int step, int purpose) const;
 
