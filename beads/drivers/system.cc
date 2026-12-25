@@ -124,12 +124,16 @@ bool System::InitializeClocks() {
   __HAL_RCC_PLL_PLLSOURCE_CONFIG(RCC_PLLSOURCE_HSE);
 
   // Initializes the CPU, AHB and APB busses clocks
+  //
+  // SYSCLK = 8 MHz / PLLM * PLLN / PLLP = 400 MHz (VCO at 800 MHz), which is the
+  // maximum for the VOS1 voltage scale selected above, on all chip revisions.
+  // 480 MHz would require VOS0, 4 flash wait states, and a revision V chip.
   rcc_osc_init.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   rcc_osc_init.HSEState = RCC_HSE_ON;
   rcc_osc_init.PLL.PLLState = RCC_PLL_ON;
   rcc_osc_init.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   rcc_osc_init.PLL.PLLM = 1;
-  rcc_osc_init.PLL.PLLN = 120;
+  rcc_osc_init.PLL.PLLN = 100;
   rcc_osc_init.PLL.PLLP = 2;
   rcc_osc_init.PLL.PLLQ = 2;
   rcc_osc_init.PLL.PLLR = 2;
