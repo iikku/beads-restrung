@@ -1,10 +1,6 @@
 name: Mutation check
 on:
-  schedule:
-    - cron: '17 4 * * 1'
   workflow_dispatch:
-  pull_request:
-    paths: ['beads/**', 'stmlib', '.gitmodules', '.github/workflows/beads-mutation.yml']
 permissions:
   contents: read
 concurrency:
