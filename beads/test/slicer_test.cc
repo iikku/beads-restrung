@@ -72,6 +72,7 @@ struct Rig {
   GateFlags previous;
   vector<float> in;
   vector<float> out;
+  vector<float> right;
   vector<long> pulses;
   float (*source)(long t, const Rig& r);
 
@@ -124,6 +125,7 @@ struct Rig {
           out_block, size);
       for (int i = 0; i < size; ++i) {
         out.push_back(out_block[i].l);
+        right.push_back(out_block[i].r);
       }
       t += size;
     }
@@ -140,10 +142,11 @@ struct Rig {
   float Step(long from) const {
     float step = 0.0f;
     for (size_t i = from + 1; i < out.size(); ++i) {
-      if (!std::isfinite(out[i])) {
+      if (!std::isfinite(out[i]) || !std::isfinite(right[i])) {
         return 1000.0f;
       }
       step = max(step, fabsf(out[i] - out[i - 1]));
+      step = max(step, fabsf(right[i] - right[i - 1]));
     }
     return step;
   }
@@ -393,6 +396,123 @@ void TestInfinite() {
   }
 }
 
+int CountEvents(SliceSequencer* s, const SliceParameters& p, int from, int to) {
+  int hits = 0;
+  for (int i = from; i < to; ++i) {
+    s->StartStep(i, 16, false, p);
+    for (int j = 0; j < s->num_events(); ++j) {
+      const SliceEvent& e = s->event(j);
+      CHECK(e.time >= 0.0f && e.time < 1.0f && e.slice >= 0 && e.slice < 16);
+      CHECK(!j || e.time > s->event(j - 1).time);
+    }
+    hits += s->num_events();
+  }
+  return hits;
+}
+
+// SHAPE on the left: quieter and quieter, faster and faster.
+void TestBounce() {
+  test_checker.Start("TestBounce");
+  SliceSequencer s;
+  s.Init();
+  SliceParameters p = Neutral();
+  const float densities[] = { 0.267f, 0.327f, 0.208f, 0.148f, 0.0891f };
+  const int spans[] = { 4, 4, 2, 1, 1 };
+  const int steps[] = { 4, 8, 2, 1, 1 };
+  for (int d = 0; d < 5; ++d) {
+    p.density = densities[d];
+    int previous_count = 0;
+    for (int i = 1; i <= 10; ++i) {
+      p.shape = -0.1f * float(i);
+      vector<float> time;
+      vector<float> gain;
+      for (int j = 0; j < 64; ++j) {
+        s.StartStep(j, 16, false, p);
+        for (int k = 0; k < s.num_events() && j < steps[d]; ++k) {
+          time.push_back(float(j) + s.event(k).time);
+          gain.push_back(s.event(k).gain);
+          CHECK(s.event(k).slice == 0);
+        }
+      }
+      if (d == 4) {
+        continue;
+      }
+      CHECK(int(time.size()) - 1 >= previous_count);
+      previous_count = int(time.size()) - 1;
+      CHECK(time[0] == 0.0f && gain[0] == 1.0f);
+      CHECK(time.back() < float(spans[d]));
+      for (size_t k = 1; k < time.size(); ++k) {
+        CHECK(gain[k] < gain[k - 1]);
+        CHECK(k < 2 || time[k] - time[k - 1] < time[k - 1] - time[k - 2]);
+      }
+    }
+    printf("1 hit per %d steps: up to %d bounces\n", steps[d], previous_count);
+    CHECK(d == 4 || previous_count >= 4);
+  }
+  // Noon, and rolls: no bounces.
+  p.density = 0.148f;
+  p.shape = 0.0f;
+  CHECK(CountEvents(&s, p, 0, 64) == 64);
+  // The next hit is never preceded by a bounce with the same time.
+  p.shape = -1.0f;
+  p.swing = 1.0f;
+  p.deviation = -1.0f;
+  for (int i = 0; i <= 50; ++i) {
+    p.density = float(i) / 50.0f;
+    CountEvents(&s, p, 0, 64);
+  }
+
+  // As heard: a hit on each beat, then the same one, less and less loud.
+  Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+  r.source = &Hits;
+  r.p.density = 0.267f;
+  r.p.size = 0.3f;
+  r.p.shape = -0.99f;
+  r.Run(6.0);
+  const long beat = r.pulses[36];
+  const float level = r.Peak(beat, beat + 1000);
+  const float ratio = 0.5f + 0.3f * (0.94f / 0.95f);
+  const float first = 24000.0f * (1.0f - ratio);
+  CHECK(fabsf(r.Peak(beat + long(first), beat + long(first) + 1000) -
+      ratio * level) < 0.02f * level);
+  CHECK(fabsf(r.Peak(beat + long(first * (1.0f + ratio)),
+      beat + long(first * (1.0f + ratio)) + 1000) -
+      ratio * ratio * level) < 0.02f * level);
+}
+
+// SHAPE on the right: repeats alternate between left and right.
+void TestLeak() {
+  test_checker.Start("TestLeak");
+  for (int mono = 0; mono < 2; ++mono) {
+    Rig r(Processor::MEDIA_DIGITAL, mono, 60.0);
+    r.source = &Sine;
+    r.p.density = 0.148f;
+    r.p.size = 0.6f;
+    r.p.shape = 0.3f;  // 3 repeats.
+    r.Run(6.0);
+    bool same = true;
+    for (size_t i = 0; i < r.out.size(); ++i) {
+      same = same && fabsf(r.out[i] - r.right[i]) < 1e-6f;
+    }
+    CHECK(same);
+    r.p.shape = 1.0f;
+    r.Run(8.0);
+    // 250ms per step, 8 repeats of 1500 samples, 110 Hz: 436 per cycle.
+    const long start = r.pulses[r.pulses.size() - 3];
+    for (int i = 0; i < 8; ++i) {
+      float peak[2] = { 0.0f, 0.0f };
+      for (long j = start + 1500 * i + 700; j < start + 1500 * (i + 1); ++j) {
+        peak[0] = max(peak[0], fabsf(r.out[j]));
+        peak[1] = max(peak[1], fabsf(r.right[j]));
+      }
+      const float wanted_l = i == 0 || (i & 1) ? 1.0f : 0.25f;
+      const float wanted_r = i & 1 ? 0.25f : 1.0f;
+      CHECK(fabsf(peak[0] / 0.3f - wanted_l) < 0.05f);
+      CHECK(fabsf(peak[1] / 0.3f - wanted_r) < 0.05f);
+    }
+  }
+}
+
 // Nothing but smooth transitions, whatever happens. A sine wave has no sudden
 // step of its own.
 void TestNoClicks() {
@@ -574,20 +694,6 @@ void TestVariations() {
   CHECK(vector<int>(phrases.begin() + 48, phrases.begin() + 64) != base);
 }
 
-int Hits(SliceSequencer* s, const SliceParameters& p, int from, int to) {
-  int hits = 0;
-  for (int i = from; i < to; ++i) {
-    s->StartStep(i, 16, false, p);
-    for (int j = 0; j < s->num_events(); ++j) {
-      const SliceEvent& e = s->event(j);
-      CHECK(e.time >= 0.0f && e.time < 1.0f && e.slice >= 0 && e.slice < 16);
-      CHECK(!j || e.time > s->event(j - 1).time);
-    }
-    hits += s->num_events();
-  }
-  return hits;
-}
-
 void TestRhythms() {
   test_checker.Start("TestRhythms");
   SliceSequencer s;
@@ -597,15 +703,15 @@ void TestRhythms() {
   const int divisions[] = { 128, 64, 32, 16, 8, 4, 2, 1 };
   for (int i = 0; i < 8; ++i) {
     p.density = 0.475f * (float(i) + 0.5f) / 8.0f;
-    CHECK(Hits(&s, p, 0, 32) == divisions[i]);
-    CHECK(Hits(&s, p, 32, 64) == divisions[i]);
+    CHECK(CountEvents(&s, p, 0, 32) == divisions[i]);
+    CHECK(CountEvents(&s, p, 32, 64) == divisions[i]);
   }
   p.density = 0.5f;
-  CHECK(Hits(&s, p, 0, 64) == 0);
+  CHECK(CountEvents(&s, p, 0, 64) == 0);
   const int patterns[] = { 3, 5, 5, 5, 6, 7, 9, 11, 13, 18, 36 };
   for (int i = 0; i < 11; ++i) {
     p.density = 0.525f + 0.475f * (float(i) + 0.5f) / 11.0f;
-    CHECK(Hits(&s, p, 0, 16) == patterns[i]);
+    CHECK(CountEvents(&s, p, 0, 16) == patterns[i]);
   }
 
   p = Neutral();
@@ -613,22 +719,22 @@ void TestRhythms() {
   const int expected[] = { 48, 56, 64, 66, 68, 76, 80 };
   for (int i = 0; i < 7; ++i) {
     p.fill = fills[i];
-    CHECK(Hits(&s, p, 0, 48) == 48);
-    const int hits = 48 + Hits(&s, p, 48, 64);
+    CHECK(CountEvents(&s, p, 0, 48) == 48);
+    const int hits = 48 + CountEvents(&s, p, 48, 64);
     CHECK(hits == expected[i]);
   }
   p.fill = 0.0f;
   p.shape = 1.0f;
-  CHECK(Hits(&s, p, 0, 16) == 128);
+  CHECK(CountEvents(&s, p, 0, 16) == 128);
   p.density = 0.0f;
   p.swing = p.disorder = p.deviation = 1.0f;
-  CHECK(Hits(&s, p, 0, 16) == 512);
+  CHECK(CountEvents(&s, p, 0, 16) == 512);
 
   // A fill never slows down a fast rhythm.
   p = Neutral();
   p.density = 0.0f;
   p.fill = 0.2f;
-  CHECK(Hits(&s, p, 0, 64) == 256);
+  CHECK(CountEvents(&s, p, 0, 64) == 256);
 }
 
 int main() {
@@ -641,6 +747,8 @@ int main() {
   TestOffsetFreezeAndDivisions();
   TestStopAndRestart();
   TestInfinite();
+  TestBounce();
+  TestLeak();
   TestNoClicks();
   TestFeedbackIsBounded();
   TestFrozenWithoutClock();

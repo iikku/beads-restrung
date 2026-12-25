@@ -43,6 +43,16 @@ const float kDeadZone = 0.05f;
 // The duration is infinite beyond this point of either side of SIZE.
 const float kInfiniteSize = 0.94f;
 
+// The longest time taken by all the bounces of a hit, and the shortest time
+// between two of them, in steps.
+const float kBounceSpan = 4.0f;
+const float kMinBounceInterval = 1.0f / 16.0f;
+const int kMaxBounces = 8;
+
+// SHAPE at which ratchets start leaking to the left and right: 4 repeats.
+const float kLeakStart = 0.4f;
+const float kMaxLeak = 0.75f;
+
 // First step on the left.
 const char* const kPatterns[] = {
   "x....x....x.....",  // Euclidean 3
@@ -94,6 +104,9 @@ void SliceSequencer::Init() {
   held_type_ = SLICE_EVENT_HIT;
   held_slice_ = 0;
   held_position_ = 0.0f;
+  num_bounces_ = 0;
+  bounce_interval_ = 0.0f;
+  bounce_ratio_ = 0.0f;
   num_events_ = 0;
   Restore();
 }
@@ -207,8 +220,42 @@ void SliceSequencer::Continue(int loop) {
   e->slice = held_slice_;
   e->start = held_position_;
   e->duration = 1.0f;
+  e->gain = 1.0f;
+  e->pan = 0.0f;
   e->infinite = true;
   e->reverse = held_reverse_;
+}
+
+// The last event bounces like a ball: the intervals and the gain are multiplied
+// by the same ratio each time. All the bounces fit in the given span, which
+// starts with the event.
+void SliceSequencer::StartBounce(float shape, float span) {
+  const float amount = Amount(shape);
+  num_bounces_ = 0;
+  if (shape > 0.0f || amount == 0.0f) {
+    return;
+  }
+  num_bounces_ = min(1 + int(amount * float(kMaxBounces)), kMaxBounces);
+  bounce_ratio_ = 0.5f + 0.3f * amount;
+  bounce_interval_ = min(span, kBounceSpan) * (1.0f - bounce_ratio_);
+  bounce_ = event_[num_events_ - 1];
+  bounce_.time += bounce_interval_;
+  bounce_.gain *= bounce_ratio_;
+}
+
+// Adds the bounces which happen before the given time.
+void SliceSequencer::Bounce(float end) {
+  while (num_bounces_ && bounce_.time < end) {
+    if (bounce_interval_ < kMinBounceInterval || num_events_ >= MAX_EVENTS) {
+      num_bounces_ = 0;
+      return;
+    }
+    event_[num_events_++] = bounce_;
+    --num_bounces_;
+    bounce_interval_ *= bounce_ratio_;
+    bounce_.time += bounce_interval_;
+    bounce_.gain *= bounce_ratio_;
+  }
 }
 
 void SliceSequencer::StartStep(
@@ -240,6 +287,10 @@ void SliceSequencer::StartStep(
   infinite_ = size > (infinite_ ? kInfiniteSize - 0.02f : kInfiniteSize);
   held_ = held_ && infinite_ && !restarted;
   held_position_ += 1.0f;
+  bounce_.time -= 1.0f;
+  if (restarted) {
+    num_bounces_ = 0;
+  }
   const int offset = min(int(p.offset * float(loop)), loop - 1);
 
   int roll_step;
@@ -247,9 +298,16 @@ void SliceSequencer::StartStep(
       phrase_step, p.fill, CountHits(phrase_step), &roll_step);
   if (!hits) {
     if (infinite_ && rhythm_ == RHYTHM_SILENCE) {
+      num_bounces_ = 0;
       Loop(phrase_step, loop, offset, p.size < 0.0f);
+      return;
     } else if (held_) {
       Continue(loop);
+    }
+    const int first_bounce = num_events_;
+    Bounce(1.0f);
+    if (num_events_ > first_bounce) {
+      Hold();
     }
     return;
   }
@@ -292,11 +350,27 @@ void SliceSequencer::StartStep(
     Continue(loop);
   }
 
+  Bounce(delay);
+  num_bounces_ = 0;
+
   // Ratchets.
   const int ratchets[] = { 1, 2, 3, 4, 6, 8 };
   int repeats = 1;
-  if (p.shape > 0.0f && Amount(p.shape) > 0.0f && roll_step < 0) {
-    repeats = ratchets[1 + min(int(Amount(p.shape) * 5.0f), 4)];
+  float leak = 0.0f;
+  const float shape = Amount(p.shape);
+  if (p.shape > 0.0f && shape > 0.0f && roll_step < 0) {
+    repeats = ratchets[1 + min(int(shape * 5.0f), 4)];
+    leak = kMaxLeak * max((shape - kLeakStart) / (1.0f - kLeakStart), 0.0f);
+  }
+
+  // How long until the next hit.
+  int gap = 1;
+  for (; gap < int(kBounceSpan); ++gap) {
+    const int next_step = (phrase_step + gap) % kStepsPerPhrase;
+    int unused;
+    if (CountFillHits(next_step, p.fill, CountHits(next_step), &unused)) {
+      break;
+    }
   }
 
   const float interval = (1.0f - delay) / float(hits * repeats);
@@ -306,14 +380,26 @@ void SliceSequencer::StartStep(
       e->type = SLICE_EVENT_HIT;
       e->time = delay + float(i * repeats + j) * interval;
       e->slice = slice;
-      // Hits on 1/32 and 1/64 play the slice in order; rolls and ratchets repeat it.
+      // Hits on 1/32 and 1/64 play the slice in order. Rolls and ratchets
+      // repeat it.
       e->start = roll_step >= 0 ? 0.0f : float(i) / float(hits);
       e->duration = duration;
+      e->gain = 1.0f;
+      e->pan = j == 0 ? 0.0f : (j & 1 ? -leak : leak);
       e->infinite = infinite_;
       e->reverse = p.size < 0.0f;
     }
+    if (roll_step < 0) {
+      const bool last = i == hits - 1;
+      StartBounce(p.shape, interval + (last ? float(gap - 1) : 0.0f));
+      Bounce(last ? 1.0f : delay + float((i + 1) * repeats) * interval);
+    }
   }
+  Hold();
+}
 
+// If the last event is infinite, prolong it during the next steps.
+void SliceSequencer::Hold() {
   if (infinite_) {
     const SliceEvent& last = event_[num_events_ - 1];
     held_ = true;

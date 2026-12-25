@@ -46,7 +46,7 @@ struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
   float offset;  // 0 to 1: up to one loop.
   float size;  // Duration, reversed when negative. Infinite at both ends.
-  float shape;  // Negative: decay. Positive: ratchets.
+  float shape;  // Negative: bounces. Positive: ratchets, then stereo leak.
   float fill;  // Negative: drops. Positive: rolls.
   float disorder;  // Negative: neighbouring slices. Positive: any slice.
   float deviation;  // Negative: timing. Positive: duration.
@@ -70,6 +70,8 @@ struct SliceEvent {
   // an infinite duration.
   float start;
   float duration;  // In steps.
+  float gain;
+  float pan;  // -1 to 1. What one side loses leaks to the other.
   bool infinite;  // Until the next step, which may prolong it.
   bool reverse;
 };
@@ -111,7 +113,10 @@ class SliceSequencer {
   int CountFillHits(int step, float fill, int hits, int* first_step) const;
   float Random(int step, int purpose) const;
   void Loop(int phrase_step, int loop, int offset, bool reverse);
+  void Hold();
   void Continue(int loop);
+  void StartBounce(float shape, float span);
+  void Bounce(float end);
 
   int rhythm_;
   uint32_t bar_;
@@ -124,6 +129,12 @@ class SliceSequencer {
   SliceEventType held_type_;
   int held_slice_;
   float held_position_;  // In steps, at the beginning of the current step.
+
+  // The next bounce of the last hit.
+  SliceEvent bounce_;  // Its time may be beyond the end of the step.
+  int num_bounces_;
+  float bounce_interval_;
+  float bounce_ratio_;
 
   int num_events_;
   SliceEvent event_[MAX_EVENTS];

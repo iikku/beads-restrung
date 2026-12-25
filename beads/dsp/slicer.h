@@ -114,7 +114,7 @@ class Slicer {
     while (next_event_ < sequencer_.num_events() &&
            clock_.elapsed() >=
               sequencer_.event(next_event_).time * clock_.period()) {
-      StartEvent(sequencer_.event(next_event_), p.shape);
+      StartEvent(sequencer_.event(next_event_));
       ++next_event_;
     }
 
@@ -142,7 +142,7 @@ class Slicer {
 
   struct Voice {
     Voice() : active(false), infinite(false), position(0), direction(1), duration(0), gain(0.0f),
-        gain_increment(0.0f), envelope(0.0f), decay(1.0f), next_slice(-1),
+        gain_increment(0.0f), level(0.0f), leak_l(0.0f), leak_r(0.0f), next_slice(-1),
         next_steps(0.0f), next_duration(0) { }
     bool active;
     bool infinite;
@@ -151,8 +151,10 @@ class Slicer {
     int duration;  // In samples, until the fade-out.
     float gain;
     float gain_increment;
-    float envelope;
-    float decay;
+    float level;
+    // The part of each side which is moved to the other one.
+    float leak_l;
+    float leak_r;
     // What to play when the end of the recording has been reached.
     int next_slice;
     float next_steps;
@@ -238,24 +240,16 @@ class Slicer {
     }
   }
 
-  inline void StartEvent(const SliceEvent& e, float shape) {
+  inline void StartEvent(const SliceEvent& e) {
     if (!Find(e.slice)) {
       return;
     }
 
-    float envelope = 1.0f;
-    float decay = 1.0f;
+    float level = e.gain;
     if (e.type == SLICE_EVENT_CONTINUATION) {
-      envelope = voice_[current_].envelope;
-      decay = voice_[current_].decay;
+      level = voice_[current_].level;
     } else if (e.type == SLICE_EVENT_HIT) {
       gate_ = gate_duration_;
-      if (shape < -0.05f) {
-        // Time constant: from 4 steps to 1/16 of a step.
-        const float amount = std::min((-shape - 0.05f) / 0.95f, 1.0f);
-        decay = 1.0f - 1.0f / (clock_.period() * \
-            stmlib::SemitonesToRatio(12.0f * (2.0f - 6.0f * amount)));
-      }
     }
 
     // Reversed slices of a step or less go back to the beginning of the slice.
@@ -272,8 +266,8 @@ class Slicer {
         e.infinite ? INT32_MAX : int(e.duration * clock_.period()),
         e.reverse,
         e.infinite,
-        envelope,
-        decay);
+        level,
+        e.pan);
 
     if (e.type != SLICE_EVENT_HIT) {
       // Just go on, unless the recording has a seam here, or the tempo is not
@@ -281,8 +275,8 @@ class Slicer {
       Voice* c = &voice_[current_];
       const int error = int(c->position - v.position) * v.direction;
       if (c->active && c->gain_increment >= 0.0f && c->infinite &&
-          c->direction == v.direction && c->decay == v.decay &&
-          c->envelope == v.envelope && error <= fade_ / 2 &&
+          c->direction == v.direction && c->level == v.level &&
+          c->leak_l == v.leak_l && c->leak_r == v.leak_r && error <= fade_ / 2 &&
           error >= -fade_ / 2) {
         c->duration = std::max(v.duration - error, 0);
         c->next_slice = v.next_slice;
@@ -320,8 +314,8 @@ class Slicer {
       int duration,
       bool reverse,
       bool infinite,
-      float envelope,
-      float decay) const {
+      float level,
+      float pan) const {
     Voice v;
     const Slice* s = Find(slice);
     const float length = float(s->end - s->start);
@@ -366,8 +360,9 @@ class Slicer {
     v.active = true;
     v.infinite = infinite;
     v.gain_increment = 1.0f / float(fade_);
-    v.envelope = envelope;
-    v.decay = decay;
+    v.level = level;
+    v.leak_l = std::max(pan, 0.0f);
+    v.leak_r = std::max(-pan, 0.0f);
     return v;
   }
 
@@ -392,8 +387,8 @@ class Slicer {
             ended.next_duration,
             ended.direction < 0,
             ended.infinite,
-            ended.envelope,
-            ended.decay));
+            ended.level,
+            ended.leak_l - ended.leak_r));
       }
     }
 
@@ -413,13 +408,17 @@ class Slicer {
     if (delay >= 1 && delay <= capacity_) {
       FloatFrame s = delay_line->template Read<INTERPOLATION_ZOH>(
           int(delay), 0.0f);
-      s *= v->gain * v->envelope;
+      s *= v->gain * v->level;
+      // The side which receives keeps its level when both sides are the same.
+      const float l = s.l;
+      const float r = s.r;
+      s.l = l * (1.0f - v->leak_l) + (r - l) * 0.5f * v->leak_r;
+      s.r = r * (1.0f - v->leak_r) + (l - r) * 0.5f * v->leak_l;
       *out += s;
     }
     if (v->direction > 0) {
       ++v->position;
     }
-    v->envelope *= v->decay;
   }
 
   SliceClock clock_;
