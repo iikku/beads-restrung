@@ -24,8 +24,8 @@
 //
 // -----------------------------------------------------------------------------
 //
-// Converts raw 32-bit data from the codec into a FloatFrame, at a fixed gain of
-// 0 dB: full scale on the converter is 1.0. Also responsible for filling in
+// Converts raw 32-bit data from the codec into a FloatFrame, with a gain set by
+// hand, from 0 to 32 dB. At 0 dB, full scale on the converter is 1.0. Also responsible for filling in
 // right channel data with left channel data (or the opposite) when either
 // channel is left unpatched, and for measuring the level shown on the input
 // LED.
@@ -45,18 +45,19 @@ class GainControl {
   GainControl() { }
   ~GainControl() { }
   
-  void Init(float sample_rate);
+  void Init(float sample_rate, bool soft_clipping);
   
   void Process(
       bool active,
+      uint8_t gain_setting,
       bool left_normalization,
       bool right_normalization,
       const Codec::Frame* in,
       FloatFrame* out,
       size_t size);
 
-  // Full brightness where the recording limiter starts working. With no gain
-  // to push the signal beyond the converter's range, 1.0 is never exceeded.
+  // Full brightness where the recording limiter starts working. The peak is
+  // measured after the gain, before the clipping.
   inline uint8_t vu_meter() const {
     if (peak_ >= 0.95f) {
       return 255;
@@ -67,6 +68,8 @@ class GainControl {
 
  private:
   float peak_;
+  float gain_;  // 0 until the first block.
+  bool soft_clipping_;
   float one_hertz_;
   
   DISALLOW_COPY_AND_ASSIGN(GainControl);

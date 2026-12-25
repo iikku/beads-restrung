@@ -52,6 +52,7 @@ You will hear nothing while the first bar is being recorded.
 | **SEED** | Changes the pattern; hold to restore it. Without a clock: tap tempo |
 | **[A]** | Changes the audio quality, which clears the recording |
 | **Hold [A] and turn TIME** | Length of the loop |
+| **Hold [A] and turn FEEDBACK** | Input gain, 0 to +32 dB |
 
 With DENSITY at noon and SIZE fully left or right, Restrung is a plain looper.
 

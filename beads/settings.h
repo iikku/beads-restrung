@@ -56,9 +56,7 @@ struct State {
   uint8_t media;
   uint8_t assignable_cv_destination;
   uint8_t assignable_cv_amount[3];
-  // Unused: the input gain is fixed. Kept, with its stored value, because
-  // changing the size of State would invalidate the saved settings.
-  uint8_t gain;
+  uint8_t gain;  // From 0 dB at 0 to 32 dB at 255. There is no auto-gain.
   uint8_t gate_output_mode;
   uint8_t frozen;
   uint8_t disable_autosave;

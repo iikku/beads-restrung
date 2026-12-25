@@ -169,6 +169,12 @@ class Ui {
   }
   
  private:
+  // The quality button and FEEDBACK set the input gain.
+  bool adjusting_gain() const {
+    return chord_modifier(SWITCH_MEDIA) && assignable_cv_pot_[
+        MIX_PARAMETER_FEEDBACK].editing_hidden_parameter();
+  }
+
   bool chord_modifier(Switch button) const {
     return switches_.pressed(button) && !suppressed_press_[button];
   }

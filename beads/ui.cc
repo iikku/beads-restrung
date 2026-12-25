@@ -167,6 +167,11 @@ void Ui::Poll() {
       if (chord_modifier(SWITCH_ASSIGN)) {
         state->assignable_cv_destination = 3;
         state->assignable_cv_amount[i] = p->hidden_parameter() * 256.0f;
+      } else if (i == MIX_PARAMETER_FEEDBACK && adjusting_gain()) {
+        // Reaches both ends of the range.
+        float gain = p->hidden_parameter() * 1.02f - 0.01f;
+        CONSTRAIN(gain, 0.0f, 1.0f);
+        state->gain = uint8_t(gain * 255.0f);
       }
     }
   }
@@ -234,7 +239,11 @@ void Ui::UpdateLeds() {
         Leds::Color media_color = media_palette_[state.media];
         const float brightness = overwrite_reserve_ * \
             (state.monophonic_mode ? 0.5f : 1.0f);
-        leds_.set_media(media_color, brightness);
+        if (adjusting_gain()) {
+          leds_.set_meter(0.05f + 0.95f * float(state.gain) / 256.0f);
+        } else {
+          leds_.set_media(media_color, brightness);
+        }
         
         if (mode_ == MODE_DISPLAY_AUTOSAVE) {
           leds_.set(LED_FREEZE, state.disable_autosave ? 16 : 64);
@@ -417,6 +426,7 @@ void Ui::OnSwitchPressed(const Event& e) {
       
     case SWITCH_MEDIA:
       time_pot_.Lock();
+      assignable_cv_pot_[MIX_PARAMETER_FEEDBACK].Lock();
       break;
 
     case SWITCH_ASSIGN:
@@ -478,8 +488,15 @@ void Ui::OnSwitchReleased(const Event& e) {
 
     case SWITCH_MEDIA:
       {
-        const bool pot_touched = time_pot_.editing_hidden_parameter();
+        PotController* gain_pot = &assignable_cv_pot_[MIX_PARAMETER_FEEDBACK];
+        const bool gain_touched = gain_pot->editing_hidden_parameter();
+        const bool pot_touched = gain_touched || \
+            time_pot_.editing_hidden_parameter();
         time_pot_.Unlock();
+        gain_pot->Unlock();
+        if (gain_touched) {
+          settings_->SaveState();
+        }
         if (pot_touched) {
           break;
         }

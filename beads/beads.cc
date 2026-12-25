@@ -270,9 +270,10 @@ void Process(
   ui.set_seed_led_state(processor.beat() && !codec_transition_frames);
   ui.set_overwrite_reserve(processor.overwrite_reserve());
   
-  // Conversion of input samples into floats, at 0 dB.
+  // Conversion of input samples into floats, with the gain set by hand.
   gain_control.Process(
       !codec_transition_frames,
+      settings.state().gain,
       normalization_detector.normalized(
           NORMALIZATION_DETECTOR_CHANNEL_AUDIO_LEFT),
       normalization_detector.normalized(
@@ -387,7 +388,10 @@ void StartCodec(int sr, Codec::FillBufferCallback callback) {
 void ConfigureAndStartCodec() {
   int sr = int(processor.sample_rate());
 
-  gain_control.Init(float(sr));
+  gain_control.Init(
+      float(sr),
+      processor.media() == Processor::MEDIA_DIRTY_TAPE ||
+          processor.media() == Processor::MEDIA_CLEAN_TAPE);
   normalization_detector.Init(sr == 48000 ? 2 : (sr == 32000 ? 3 : 4));
   event_delay.Init();
 
@@ -438,7 +442,7 @@ void Init() {
       &calibrator,
       &ui.switches());
   
-  gain_control.Init(48000.0f);
+  gain_control.Init(48000.0f, false);
 
   const bool recovery_mode = ui.pressed_immediate(SWITCH_SEED);
   boot_stage = BOOT_STAGE_SETTINGS;

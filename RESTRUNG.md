@@ -102,6 +102,7 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 - **SEED button:** with a clock patched, a press changes the glitches and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
+- **Input gain:** hold **[A]** and turn **FEEDBACK**, from 0 dB (fully left) to +32 dB. It is always set by hand, never automatically, and it is saved. The quality LED goes from green to red while you turn. The knob sets the gain directly, so it jumps to the position of the knob when you start turning. When too loud, the tapes saturate, and the other two qualities clip.
 - DRY/WET, REVERB and the assignable CV work as before.
 - **Swing:** send a swung clock to SEED.
 
@@ -114,5 +115,5 @@ Overdub, feedback modes, pattern capture, other slice grids, other clock rates, 
     make -f beads/test/slicer.mk test
     make -f beads/test/restrung.mk test
 
-The other tests come from beads-tuneup. Those covering grains, delay, gain and the synth no longer apply.
+The other tests come from beads-tuneup. Those covering grains, delay, automatic gain and the synth no longer apply.
 Do not use `beads/build/build.sh`: it also builds a bootloader.
