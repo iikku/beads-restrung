@@ -859,83 +859,13 @@ void TestOrder() {
   CHECK(ok);
 }
 
-// PITCH on the right: more and more hits are missing.
-void TestDropouts() {
-  test_checker.Start("TestDropouts");
-  SliceSequencer s;
-  s.Init();
-  s.set_recorded(true);
-  SliceParameters p = Neutral();
-  vector<int> previous(16, 1);
-  for (int i = 0; i <= 40; ++i) {
-    p.breaks = float(i) / 40.0f;
-    vector<int> hits;
-    for (int j = 0; j < 32; ++j) {
-      s.StartStep(j, 16, false, p);
-      CHECK(s.num_events() == 1 && !s.recording_paused());
-      const int hit = s.event(0).type == SLICE_EVENT_HIT;
-      CHECK(hit || s.event(0).type == SLICE_EVENT_REST);
-      if (j < 16) {
-        hits.push_back(hit);
-        CHECK(hit <= previous[j]);
-      } else {
-        CHECK(hits[j - 16] == hit);
-      }
-    }
-    if (i % 5 == 0) {
-      printf("%.2f: ", p.breaks);
-      for (int j = 0; j < 16; ++j) printf("%c", hits[j] ? 'x' : '.');
-      printf("\n");
-    }
-    if (i <= 2) CHECK(hits == vector<int>(16, 1));
-    if (i == 40) CHECK(hits[0] && count(hits.begin(), hits.end(), 1) == 1);
-    previous = hits;
-  }
-
-  // Every combination gives valid, ordered events.
-  for (int i = 0; i < 40000; ++i) {
-    p.density = Random::GetFloat();
-    p.size = 2.0f * Random::GetFloat() - 1.0f;
-    p.shape = 2.0f * Random::GetFloat() - 1.0f;
-    p.breaks = 2.0f * Random::GetFloat() - 1.0f;
-    p.order = 2.0f * Random::GetFloat() - 1.0f;
-    SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
-        3.0f * Random::GetFloat() - 1.5f, i & 1);
-    SetModulation(&p.breaks_modulation, 2.0f * Random::GetFloat() - 1.0f,
-        3.0f * Random::GetFloat() - 1.5f, i & 2);
-    if (i % 3 == 0) s.Mutate();
-    if (i % 7 == 0) { p.density = 0.5f; p.size = 1.0f; }
-    CountEvents(&s, p, i % 256, i % 256 + 1);
-  }
-
-  // As heard: only the first hit of the bar, even if SIZE is infinite. The plain
-  // loop has the same holes.
-  for (int i = 0; i < 3; ++i) {
-    Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
-    r.source = &Hits;
-    r.p.density = i == 2 ? 0.5f : 0.148f;
-    r.p.size = i ? 1.0f : 0.6f;
-    r.p.breaks = 1.0f;
-    r.Run(8.0);
-    for (size_t j = 33; j + 1 < r.pulses.size(); ++j) {
-      CHECK(Heard(r, j) == (j % 16 ? -1 : 0));
-    }
-    // And everything comes back.
-    r.p.breaks = 0.0f;
-    r.Run(4.0);
-    for (size_t j = 68; j + 1 < r.pulses.size(); ++j) {
-      CHECK(Heard(r, j) == int(j % 16));
-    }
-  }
-}
-
-// PITCH on the left: stuck on a beat, beyond the end of the bar.
+// PITCH on the right: stuck on a beat, beyond the end of the bar.
 void TestStuck() {
   test_checker.Start("TestStuck");
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  p.breaks = -1.0f;
+  p.breaks = 1.0f;
   // Not before something has been recorded.
   for (int i = 0; i < 16; ++i) {
     s.StartStep(i, 16, false, p);
@@ -946,7 +876,7 @@ void TestStuck() {
   for (int setting = 0; setting < 4; ++setting) {
     s.Init();
     s.set_recorded(true);
-    p.breaks = -0.05f - 0.95f * (float(setting) + 0.5f) / 4.0f;
+    p.breaks = 0.05f + 0.95f * (float(setting) + 0.5f) / 4.0f;
     vector<float> all[4];
     for (int pass = 0; pass < 4; ++pass) {
       if (pass == 3) s.Mutate();
@@ -992,7 +922,7 @@ void TestStuck() {
   s.StartStep(0, 16, false, p);
   CHECK(!s.recording_paused() && s.event(0).slice == 0);
   // Never fast enough to sound like a note.
-  p.breaks = -1.0f;
+  p.breaks = 1.0f;
   for (double bpm = 40.0; bpm < 260.0; bpm += 7.0) {
     const float step = 15.0f / bpm;
     s.set_step_duration(step);
@@ -1017,7 +947,7 @@ void TestStuck() {
       r.p.density = i == 1 ? 0.5f : 0.148f;
       r.p.size = i ? 1.0f : 0.6f;
       r.Run(32.0 + 0.125 * 4 - 0.02);
-      r.p.breaks = -1.0f;
+      r.p.breaks = 1.0f;
       r.Run(20.0);
       int stuck = 0;
       int other = 0;
@@ -1117,6 +1047,124 @@ void TestLongLoops() {
     CHECK(i + 64 >= r.pulses.size() - 1 || HeardLong(r, i) == HeardLong(r, i + 64));
   }
   CHECK(distinct > 50);
+}
+
+// PITCH on the left: only the last half of the loop, then the last quarter...
+void TestWindow() {
+  test_checker.Start("TestWindow");
+  SliceSequencer s;
+  s.Init();
+  s.set_recorded(true);
+  SliceParameters p = Neutral();
+  for (int loop = 1; loop <= 256; loop *= 2) {
+    int previous = loop;
+    for (int i = 0; i <= 200; ++i) {
+      p.breaks = -float(i) / 200.0f;
+      s.StartStep(0, loop, false, p);
+      const int window = loop - s.event(0).slice;
+      if (i < 10) CHECK(window == loop);
+      // Halves each time, and never skips one.
+      CHECK(window == previous || window * 2 == previous);
+      previous = window;
+      if (i % 20 == 0) {
+        for (int j = 0; j < 256; ++j) {
+          s.StartStep(j, loop, false, p);
+          CHECK(s.num_events() == 1 && !s.recording_paused());
+          CHECK(s.event(0).slice == loop - window + j % window);
+        }
+      }
+    }
+    CHECK(previous == 1);
+  }
+
+  // Nothing else gets out of it, whatever the other knobs do.
+  for (int i = 0; i < 4000; ++i) {
+    p.breaks = -0.05f - 0.95f * (float(i % 4) + 0.5f) / 4.0f;
+    p.density = Random::GetFloat();
+    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.order = 2.0f * Random::GetFloat() - 1.0f;
+    if (i % 5 == 0) { p.density = 0.5f; p.size = i & 1 ? 1.0f : -1.0f; }
+    if (i % 5 == 1) p.size = i & 1 ? 1.0f : -1.0f;
+    SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
+        3.0f * Random::GetFloat() - 1.5f, i & 1);
+    if (i % 3 == 0) s.Mutate();
+    for (int j = 0; j < 16; ++j) {
+      s.StartStep(j, 16, false, p);
+      for (int k = 0; k < s.num_events(); ++k) {
+        const int slice = s.event(k).slice;
+        CHECK(slice >= 16 - (8 >> (i % 4)) && slice < 16);
+        CHECK(s.NextSlice(slice, i & 1) >= 16 - (8 >> (i % 4)));
+        CHECK(s.NextSlice(slice, i & 1) < 16);
+      }
+    }
+  }
+  SetModulation(&p.order_modulation, 0.0f, 0.0f, false);
+
+  // Every combination gives valid, ordered events.
+  for (int i = 0; i < 40000; ++i) {
+    p.density = Random::GetFloat();
+    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.shape = 2.0f * Random::GetFloat() - 1.0f;
+    p.breaks = 2.0f * Random::GetFloat() - 1.0f;
+    p.order = 2.0f * Random::GetFloat() - 1.0f;
+    SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
+        3.0f * Random::GetFloat() - 1.5f, i & 1);
+    SetModulation(&p.breaks_modulation, 2.0f * Random::GetFloat() - 1.0f,
+        3.0f * Random::GetFloat() - 1.5f, i & 2);
+    if (i % 3 == 0) s.Mutate();
+    if (i % 7 == 0) { p.density = 0.5f; p.size = 1.0f; }
+    CountEvents(&s, p, i % 256, i % 256 + 1);
+  }
+
+  // As heard: the same recording again and again, renewed with each loop. With
+  // hits on each step, long overlapping hits, endless ones, and the plain loop.
+  const float densities[] = { 0.148f, 0.148f, 0.267f, 0.5f };
+  const float sizes[] = { 0.6f, 0.93f, 1.0f, 1.0f };
+  for (int i = 0; i < 4; ++i) {
+    for (int setting = 0; setting < 4; ++setting) {
+      const int window = 8 >> setting;
+      Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+      r.source = &LongHits;
+      r.p.density = densities[i];
+      r.p.size = sizes[i];
+      r.Run(3.9);
+      r.p.breaks = -0.05f - 0.95f * (float(setting) + 0.5f) / 4.0f;
+      r.Run(12.0);
+      int wrong = 0;
+      int total = 0;
+      for (size_t j = 33; j + 1 < r.pulses.size(); ++j) {
+        const int step = j % 16;
+        const int source = int(j) - step - window + step % window;
+        wrong += abs(HeardLong(r, j) - source % 128) > 1;
+        ++total;
+      }
+      // Back at noon, nothing is missing.
+      const size_t back = r.pulses.size() / 4 * 4 + 5;
+      r.p.breaks = 0.0f;
+      r.Run(6.0);
+      for (size_t j = back; j + 1 < r.pulses.size(); ++j) {
+        wrong += abs(HeardLong(r, j) - int(j - 16) % 128) > 1;
+        ++total;
+      }
+      printf("Window of %d steps, %d: %d wrong of %d\n", window, i, wrong, total);
+      CHECK(wrong == 0 && r.Step(0) < 2.0f);
+    }
+  }
+
+  // Frozen, in a long loop: the end, for as long as needed.
+  Rig r(Processor::MEDIA_DIGITAL, true, 170.0);
+  r.source = &LongHits;
+  r.p.loop = 64;
+  r.Run(144.0 * 15.0 / 170.0);
+  r.frozen = true;
+  r.p.breaks = -0.3f;  // A quarter: one bar.
+  r.Run(1.0);
+  const size_t a = r.pulses.size();
+  r.Run(12.0);
+  for (size_t j = a; j + 17 < r.pulses.size(); ++j) {
+    CHECK(abs(HeardLong(r, j) - HeardLong(r, j + 16)) <= 1);
+    CHECK(abs(HeardLong(r, j) - int(112 + j % 16)) <= 1);
+  }
 }
 
 void TestRhythms() {
@@ -1298,9 +1346,9 @@ int main() {
   TestVariations();
   TestAttenurandomizers();
   TestOrder();
-  TestDropouts();
   TestStuck();
   TestLongLoops();
+  TestWindow();
   TestTransparency();
   TestTiming();
   TestOffsetFreezeAndDivisions();

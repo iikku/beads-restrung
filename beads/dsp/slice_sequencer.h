@@ -61,7 +61,7 @@ struct SliceParameters {
   float order;  // Negative: shifts by beats. Positive: reorders the bar.
   float size;  // Duration, reversed when negative. Infinite at both ends.
   float shape;  // Of the movement of the filter: see SliceEvent.
-  // Negative: gets stuck on a beat. Positive: hits are missing.
+  // Negative: only reads the end of the loop. Positive: gets stuck on a beat.
   float breaks;
   SliceModulation order_modulation;  // Moves by steps, up to one loop.
   SliceModulation size_modulation;
@@ -75,9 +75,7 @@ enum SliceEventType {
   // The previous hit goes on during this step.
   SLICE_EVENT_CONTINUATION,
   // There are no hits: the loop goes on during this step.
-  SLICE_EVENT_LOOP,
-  // Nothing plays any more.
-  SLICE_EVENT_REST
+  SLICE_EVENT_LOOP
 };
 
 struct SliceEvent {
@@ -139,6 +137,12 @@ class SliceSequencer {
   void Init();
   void StartStep(int step, int loop, bool restarted, const SliceParameters& p);
 
+  // What comes after this slice, without leaving the part of the loop which is
+  // being read.
+  inline int NextSlice(int slice, bool reverse) const {
+    return window_start_ + (slice + (reverse ? window_ - 1 : 1)) % window_;
+  }
+
   // Whether there is something to get stuck on.
   inline void set_recorded(bool recorded) { recorded_ = recorded; }
 
@@ -189,15 +193,14 @@ class SliceSequencer {
   void SelectRhythm(float density);
   int CountHits(int long_step) const;
   float Random(int step, int purpose) const;
-  bool Dropped(int step, float amount) const;
-  void Rest();
+  void SelectWindow(int loop, float amount);
   void SelectStuckBeat(int long_step, int slice, bool reverse, float amount);
   void RepeatStuckBeat(int step, int loop, float shape);
   int Reorder(int step, int loop, float order) const;
   int Shuffle(int step, int size) const;
-  bool Loop(int long_step, int loop, int slice, bool reverse);
+  void Loop(int long_step, int slice, bool reverse);
   void Hold();
-  void Continue(int loop);
+  void Continue();
 
   int rhythm_;
   uint32_t generation_[kStepsPerBar];
@@ -213,6 +216,11 @@ class SliceSequencer {
   SliceLfo lfo_[4];
 
   int max_repeats_;  // Per step.
+
+  // Only the end of the loop is read, over and over. In steps: a power of two.
+  int window_halvings_;
+  int window_;
+  int window_start_;
 
   // The beat which is repeated.
   bool recorded_;

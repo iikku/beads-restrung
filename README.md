@@ -7,7 +7,7 @@ Restrung records the input all the time, cuts it into sixteenth notes, and puts 
 - **Rhythms:** steady hits from every 2 bars to 1/64, or 11 patterns
 - **Order:** shifted by beats, swapped, backwards, at double speed or shuffled
 - **Slices:** forwards, reversed or endless, with a filter that moves on each hit
-- **Breaks:** gets stuck on a beat, or falls apart, always on the clock
+- **Breaks:** repeats a smaller and smaller part of the loop, or gets stuck on a beat, always on the clock
 - **Feedback:** a clocked delay with a decaying tail, then the loop recording itself
 - **Loops:** up to 16 bars, as far as they fit in the memory
 - **Modulation:** each small knob is an attenuator, a random source or a slow LFO
@@ -25,7 +25,7 @@ Restrung replaces the original granular, delay and synth modes.
 3. Set TIME, PITCH and the four small knobs to noon, and SHAPE fully left.
 4. Set SIZE to about 2 o'clock, where each slice lasts one sixteenth.
 5. Turn DENSITY left of noon for steady hits, or right for patterns.
-6. Turn TIME either way to change the order of the slices, and PITCH to get stuck on a beat (left) or to lose hits (right). Press SEED for a new set, and hold it for a second to go back.
+6. Turn TIME either way to change the order of the slices, and PITCH to repeat the end of the loop (left) or to get stuck on a beat (right). Press SEED for a new set, and hold it for a second to go back.
 7. Turn FEEDBACK up slowly: a delay tail comes first, then the loop starts to change.
 
 You will hear nothing while the first bar is being recorded.
@@ -38,7 +38,7 @@ You will hear nothing while the first bar is being recorded.
 | **TIME** | Shifts back by beats | Order as recorded | Repeat, swap, backwards, double speed, shuffle |
 | **SIZE** | Longer, reversed, then endless | Short blip | Longer, then endless |
 | **SHAPE** | Fully left: untouched; then slices get darker | Bright in the middle | Fully right: slices get brighter |
-| **PITCH** | Stuck on a beat | No breaks | Missing hits |
+| **PITCH** | Only the last half of the loop, then a quarter, and so on | No breaks | Stuck on a beat |
 | **FEEDBACK** | Off | Delay tail | Tail and loop build up |
 
 | Small knobs | Left | Right |

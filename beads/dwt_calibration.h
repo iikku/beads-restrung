@@ -214,7 +214,7 @@ inline void PrepareSynthetic(
     processor.Configure(Processor::MEDIA_DIGITAL, false);
     stmlib::Random::Seed(kStimulusSeed);
   }
-  // As many repeats as possible, as long as possible, none of them missing.
+  // As many repeats as possible, as long as possible.
   p.density = 1.0f;
   p.order = 1.0f;
   p.size = 1.0f;

@@ -47,7 +47,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | TIME (ORDER) | Shifts back by whole beats, further and further | As recorded | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
 | SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
-| PITCH (BREAKS) | Gets stuck on a beat, for longer and longer | Off | Falls apart: more and more hits are missing |
+| PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer |
 
 ### Order
 
@@ -64,7 +64,20 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 
 ### Breaks
 
-- **Left of noon:** the last beat of every 4 bars gets stuck: it is caught and repeated, in time. There are four areas:
+- **Left of noon:** only the end of the loop is read, again and again: the last half just left of noon, then the last quarter, and so on. Fully counter-clockwise, only the last sixteenth of the loop is left. In a loop of 4 bars:
+
+| Area | What plays |
+|---|---|
+| 1 | The last 2 bars, twice |
+| 2 | The last bar, 4 times |
+| 3 | The last 2 beats, 8 times |
+| 4 | The last beat, 16 times |
+| 5 | The last eighth, 32 times |
+| 6 | The last sixteenth, 64 times |
+
+- The recording goes on, so new audio comes with each loop. Use FREEZE to keep the same. Shorter loops have fewer, wider areas. The knob takes effect on the next beat.
+- DENSITY, TIME, SIZE and SHAPE work as usual, on what is left of the loop. TIME moves and reorders within it.
+- **Right of noon:** the last beat of every 4 bars gets stuck: it is caught and repeated, in time. There are four areas:
   1. during that beat only
   2. during the next bar too
   3. during the next 2 bars too
@@ -73,7 +86,6 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 - **The recording is paused while stuck,** as with FREEZE, so that the beat isn't replaced. It starts again for the end, back in time with the clock. Steps which are missing from the recording are replaced by the same ones of another bar or beat for one loop.
 - It replaces the hits and plays without gaps, whatever SIZE is.
 - Pieces never repeat faster than 35 times per second, which would sound like a note.
-- **Right of noon:** hits are missing. First those on odd sixteenths, then those between beats, then those on beats. Fully clockwise, only the first one of each bar remains. A missing hit is silent: it stops the previous one. The holes come back on the same steps in each bar, and the SEED button moves them.
 - Both sides also work on the plain loop (DENSITY at noon, SIZE infinite).
 
 ### Shape
@@ -133,7 +145,7 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 
 - **Infinite SIZE:** what is played goes on through the loop until the next hit. With DENSITY at noon, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
 - **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
-- **SEED button:** with a clock patched, a press changes the variations when stuck, the holes and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
+- **SEED button:** with a clock patched, a press changes the variations when stuck and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
 - **Input gain:** hold **[A]** and turn **FEEDBACK**, from 0 dB (fully left) to +32 dB. It is always set by hand, never automatically, and it is saved. The quality LED goes from green to red while you turn. The knob sets the gain directly, so it jumps to the position of the knob when you start turning. When too loud, the tapes saturate, and the other two qualities clip.

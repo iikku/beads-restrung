@@ -298,10 +298,6 @@ class Slicer {
   }
 
   inline void StartEvent(const SliceEvent& e) {
-    if (e.type == SLICE_EVENT_REST) {
-      Release(fade_);
-      return;
-    }
     if (!Find(e.slice)) {
       return;
     }
@@ -452,7 +448,7 @@ class Slicer {
       if (steps < 0.001f) {
         break;
       }
-      slice = (slice + (reverse ? loop_ - 1 : 1)) % loop_;
+      slice = sequencer_.NextSlice(slice, reverse);
       const Slice* next = Find(slice);
       if (!next) {
         break;

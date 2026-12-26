@@ -62,7 +62,6 @@ enum RandomPurpose {
   RANDOM_MUTATION,
   RANDOM_SLICE,
   RANDOM_SHUFFLE,
-  RANDOM_DROP,
   RANDOM_STUCK
 };
 
@@ -168,6 +167,9 @@ void SliceSequencer::Init() {
   held_slice_ = 0;
   held_position_ = 0.0f;
   max_repeats_ = 4;
+  window_halvings_ = 0;
+  window_ = 1;
+  window_start_ = 0;
   recorded_ = false;
   recording_paused_ = false;
   stuck_ = false;
@@ -241,37 +243,18 @@ int SliceSequencer::CountHits(int long_step) const {
   return kPatterns[rhythm_ - RHYTHM_FIRST_PATTERN][step] == 'x' ? 1 : 0;
 }
 
-// Whether the hits of this step are missing: first those on odd steps, then
-// between beats, then on beats. The first one of the bar always remains.
-bool SliceSequencer::Dropped(int step, float amount) const {
-  float first = 0.0f;
-  float range = 0.35f;
-  if (step == 0) {
-    return false;
-  } else if (step == kStepsPerBar / 2) {
-    first = 0.8f;
-    range = 0.15f;
-  } else if (step % kStepsPerBeat == 0) {
-    first = 0.6f;
-    range = 0.2f;
-  } else if (step % 2 == 0) {
-    first = 0.3f;
+// Called on the beat. The last half of the loop, then the last quarter, and so on
+// down to its last step.
+void SliceSequencer::SelectWindow(int loop, float amount) {
+  window_halvings_ = 0;
+  if (amount >= 0.0f || Amount(amount) == 0.0f) {
+    return;
   }
-  return amount > first + range * Random(step, RANDOM_DROP);
-}
-
-void SliceSequencer::Rest() {
-  num_events_ = 1;
-  SliceEvent* e = &event_[0];
-  e->type = SLICE_EVENT_REST;
-  e->time = 0.0f;
-  e->slice = 0;
-  e->start = 0.0f;
-  e->duration = 0.0f;
-  e->shape = -1.0f;
-  e->sweep = 0.0f;
-  e->infinite = false;
-  e->reverse = false;
+  int settings = 0;
+  while ((2 << settings) <= loop) {
+    ++settings;
+  }
+  window_halvings_ = min(1 + int(Amount(amount) * float(settings)), settings);
 }
 
 // Called on the beat.
@@ -279,7 +262,7 @@ void SliceSequencer::SelectStuckBeat(
     int long_step, int slice, bool reverse, float amount) {
   const bool was_stuck = stuck_;
   stuck_ = false;
-  if (!recorded_ || amount >= 0.0f || Amount(amount) == 0.0f) {
+  if (!recorded_ || amount <= 0.0f || Amount(amount) == 0.0f) {
     return;
   }
   const int setting = min(
@@ -393,32 +376,30 @@ int SliceSequencer::Reorder(int step, int loop, float order) const {
   }
 }
 
-// Plays the loop in time with the clock, without any hit. Returns false when it
-// has not started yet.
-bool SliceSequencer::Loop(int long_step, int loop, int slice, bool reverse) {
+// Plays the loop in time with the clock, without any hit.
+void SliceSequencer::Loop(int long_step, int slice, bool reverse) {
   if (!(held_ && held_type_ == SLICE_EVENT_LOOP) &&
       long_step % kStepsPerBeat) {
     // Start on a beat.
     if (held_) {
-      Continue(loop);
+      Continue();
     }
-    return false;
+    return;
   }
   held_ = true;
   held_type_ = SLICE_EVENT_LOOP;
   held_reverse_ = reverse;
   held_slice_ = slice;
   held_position_ = 0.0f;
-  Continue(loop);
-  return true;
+  Continue();
 }
 
 // Prolongs what was played during the previous step.
-void SliceSequencer::Continue(int loop) {
+void SliceSequencer::Continue() {
   const int steps = int(held_position_ + 0.001f);
   held_position_ = max(held_position_ - float(steps), 0.0f);
-  held_slice_ += held_reverse_ ? loop - steps % loop : steps;
-  held_slice_ %= loop;
+  held_slice_ += held_reverse_ ? window_ - steps % window_ : steps;
+  held_slice_ = window_start_ + held_slice_ % window_;
 
   SliceEvent* e = &event_[num_events_++];
   e->type = held_type_ == SLICE_EVENT_LOOP
@@ -465,13 +446,20 @@ void SliceSequencer::StartStep(
   const float breaks = ModulateBipolar(
       p.breaks, p.breaks_modulation, lfo_[3], true);
 
-  bool reverse = size < 0.0f;
-  int slice = long_step % loop;
-  if (looping && reverse) {
-    slice = loop - 1 - slice;
+  if (step % kStepsPerBeat == 0 || restarted) {
+    SelectWindow(loop, breaks);
   }
-  slice = (Reorder(slice, loop, p.order) +
-      ModulateSteps(p.order_modulation, lfo_[0], loop)) % loop;
+  window_ = max(loop >> window_halvings_, 1);
+  window_start_ = loop - window_;
+
+  // What is read is a shorter loop, with its own order.
+  const bool reverse = size < 0.0f;
+  int slice = long_step % window_;
+  if (looping && reverse) {
+    slice = window_ - 1 - slice;
+  }
+  slice = window_start_ + (Reorder(slice, window_, p.order) +
+      ModulateSteps(p.order_modulation, lfo_[0], window_)) % window_;
 
   // Being stuck replaces all hits, but not silence.
   const bool audible = !looping || infinite_;
@@ -490,25 +478,17 @@ void SliceSequencer::StartStep(
     return;
   }
 
-  const bool dropped = breaks > 0.0f && Dropped(step, Amount(breaks));
   if (!hits) {
-    if (!looping || !infinite_) {
-      if (held_) {
-        Continue(loop);
-      }
-    } else if (Loop(long_step, loop, slice, reverse) && dropped) {
-      // The loop comes back on the next step.
-      Rest();
+    if (looping && infinite_) {
+      Loop(long_step, slice, reverse);
+    } else if (held_) {
+      Continue();
     }
-    return;
-  } else if (dropped) {
-    held_ = false;
-    Rest();
     return;
   }
   if (generation_[step] && Random(step, RANDOM_MUTATION) < kMutationAmount) {
-    slice += int(Random(step, RANDOM_SLICE) * float(loop));
-    slice %= loop;
+    slice += int(Random(step, RANDOM_SLICE) * float(window_));
+    slice = window_start_ + slice % window_;
   }
 
   // For how long: from 1/8 of a step around noon, to a bar.
