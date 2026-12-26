@@ -44,14 +44,14 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | Control | Counter-clockwise | Noon | Clockwise |
 |---|---|---|---|
 | DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is infinite | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
-| TIME (ORDER) | Shifts back by whole beats, further and further | As recorded | Reorders each bar: five areas, from mild to wild |
+| TIME (ORDER) | More and more recent, by whole beats, down to one beat ago | As recorded, one loop ago | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
 | SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
 | PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer |
 
 ### Order
 
-- **Left of noon:** each hit plays what was recorded one beat ago, then two beats ago, and so on up to almost a whole loop. The shift goes by half bars in an 8-bar loop, by bars in a 16-bar loop, and by a quarter of the loop when it is shorter than a bar.
+- **Left of noon:** each hit plays something more recent, one beat closer at a time. Fully left, it is what was recorded one beat ago. While frozen, the loop starts one beat later, then two, and so on. The shift goes by half bars in an 8-bar loop, by bars in a 16-bar loop, and by a quarter of the loop when it is shorter than a bar.
 - **Noon:** the same step of the loop. While recording, that is one whole loop ago.
 - **Right of noon,** in this order:
   1. the first half of each beat, twice

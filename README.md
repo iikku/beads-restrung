@@ -35,7 +35,7 @@ You will hear nothing while the first bar is being recorded.
 | Control | Left | Noon | Right |
 |---|---|---|---|
 | **DENSITY** | Steady hits, faster towards the end | Silent | Patterns, sparse to busy |
-| **TIME** | Shifts back by beats | Order as recorded | Repeat, swap, backwards, double speed, shuffle |
+| **TIME** | Closer and closer to now, down to one beat ago | One loop ago, order as recorded | Repeat, swap, backwards, double speed, shuffle |
 | **SIZE** | Longer, reversed, then endless | Short blip | Longer, then endless |
 | **SHAPE** | Fully left: untouched; then slices get darker | Bright in the middle | Fully right: slices get brighter |
 | **PITCH** | Only the last half of the loop, then a quarter, and so on | No breaks | Stuck on a beat |

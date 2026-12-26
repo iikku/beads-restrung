@@ -347,15 +347,16 @@ int SliceSequencer::Reorder(int step, int loop, float order) const {
     return step;
   }
   if (order < 0.0f) {
-    // Back in time. By beats, or by more when the loop is very long. Loops of
-    // less than a bar are divided in 4.
+    // Noon is one loop ago. From there, closer and closer to what is being
+    // recorded, down to a beat ago. By beats, or by more when the loop is very
+    // long. Loops of less than a bar are divided in 4.
     const int unit = max(min(kStepsPerBeat, loop / 4), max(loop / 16, 1));
     const int positions = loop / unit - 1;
     if (positions < 1) {
       return step;
     }
     const int shift = 1 + min(int(amount * float(positions)), positions - 1);
-    return (step + loop - shift * unit) % loop;
+    return (step + shift * unit) % loop;
   }
   // Each bar is reordered on its own.
   const int size = min(loop, kStepsPerBar);

@@ -58,7 +58,7 @@ struct SliceModulation {
 // the shape, which does nothing at -1.
 struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
-  float order;  // Negative: shifts by beats. Positive: reorders the bar.
+  float order;  // Negative: more recent, by beats. Positive: reorders the bar.
   float size;  // Duration, reversed when negative. Infinite at both ends.
   float shape;  // Of the movement of the filter: see SliceEvent.
   // Negative: only reads the end of the loop. Positive: gets stuck on a beat.

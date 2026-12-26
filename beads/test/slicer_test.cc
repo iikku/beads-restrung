@@ -247,7 +247,7 @@ void TestOffsetFreezeAndDivisions() {
   Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
   r.source = &Hits;
   r.p.size = 0.3f;
-  r.p.order = -0.99f;  // Three beats back, or one ahead.
+  r.p.order = -0.1f;  // Three beats back, or one ahead.
   r.Run(5.0);
   bool ok = true;
   for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
@@ -698,7 +698,7 @@ void TestAttenurandomizers() {
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  p.order = -0.99f;
+  p.order = -0.1f;
   const vector<int> base = Pattern(&s, p, 4);
   CHECK(base[0] == 4);
 
@@ -813,14 +813,14 @@ void TestOrder() {
   s.Restore();
   CHECK(Order(&s, 1.0f, 16) == shuffled);
 
-  // Left: from one unit to almost the whole loop, reaching all positions.
+  // Left: from one loop ago at noon to one unit ago, reaching all positions.
   for (int loop = 1; loop <= 256; loop *= 2) {
     vector<int> shifts;
     for (int i = 0; i <= 1000; ++i) {
       const float order = -float(i) / 1000.0f;
       const vector<int> x = Order(&s, order, loop);
-      const int shift = (loop - x[0]) % loop;
-      for (int j = 0; j < loop; ++j) CHECK(x[j] == (j + loop - shift) % loop);
+      const int shift = x[0];
+      for (int j = 0; j < loop; ++j) CHECK(x[j] == (j + shift) % loop);
       if (shifts.empty() || shifts.back() != shift) shifts.push_back(shift);
     }
     printf("Loop of %d:", loop);
@@ -833,11 +833,11 @@ void TestOrder() {
     for (int i = 1; i <= 10; ++i) Order(&s, float(i) / 10.0f, loop);
   }
 
-  // As heard while recording: what was played one beat ago.
+  // As heard while recording, fully left: what was played one beat ago.
   Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
   r.source = &Hits;
   r.p.size = 0.3f;
-  r.p.order = -0.1f;
+  r.p.order = -1.0f;
   r.Run(5.0);
   bool ok = true;
   for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
