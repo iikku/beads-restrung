@@ -150,6 +150,7 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 - **[A]:** a short press changes the quality, which clears the recording.
 - **Input gain:** hold **[A]** and turn **FEEDBACK**, from 0 dB (fully left) to +32 dB. It is always set by hand, never automatically, and it is saved. The quality LED goes from green to red while you turn. The knob sets the gain directly, so it jumps to the position of the knob when you start turning. When too loud, the tapes saturate, and the other two qualities clip.
 - DRY/WET, REVERB and the assignable CV work as before.
+- **Dirty tape:** the wobble of the tape is only heard on the wet signal, slices and delay together. The dry signal stays in time and in tune. The wobble is not recorded back into the loop, so it does not add up.
 - **Swing:** send a swung clock to SEED.
 
 ## Not there yet

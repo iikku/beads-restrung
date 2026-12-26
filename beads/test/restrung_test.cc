@@ -292,6 +292,48 @@ void TestStoredGain() {
   }
 }
 
+// The wobble of dirty tape, and its filter, are for the wet signal only.
+void TestDrySignal() {
+  test_checker.Start("TestDrySignal");
+  static uint8_t buffer[3][256 * 1024];
+  static uint16_t reverb_buffer[32768];
+  static Processor p;
+  for (int media = 0; media < 4; ++media) {
+    PowerOnObject(&p);
+    uint8_t* buffers[] = { buffer[0], buffer[1], buffer[2] };
+    p.Init(buffers, reverb_buffer);
+    p.Configure(Processor::Media(media), false);
+    SliceParameters parameters;
+    memset(static_cast<void*>(&parameters), 0, sizeof(parameters));
+    parameters.density = 0.15f;
+    parameters.shape = -1.0f;
+    parameters.loop = kMaxLoopSteps;
+    Processor::MixParameters mix = { 0.0f, 0.0f, 0.0f, false };
+    const int size = int(p.sample_rate()) / 4000;
+    float error = 0.0f;
+    int t = 0;
+    for (int block = 0; block < 4000 * 20; ++block) {
+      FloatFrame in[kMaxCodecBlockSize];
+      FloatFrame out[kMaxCodecBlockSize];
+      bool freeze[kMaxCodecBlockSize] = { false };
+      for (int i = 0; i < size; ++i) {
+        t = (t + 1) % size_t(p.sample_rate());
+        in[i].l = 0.3f * sinf(6.2831853f * 1000.0f * t / p.sample_rate());
+        in[i].r = -in[i].l;
+      }
+      p.Process(
+          SEED_BUTTON_STATE_OFF, NULL, freeze, parameters, mix, in, out, size);
+      for (int i = 0; block > 40 && i < size; ++i) {
+        error = std::max(error, fabsf(out[i].l - 0.75f * in[i].l));
+        error = std::max(error, fabsf(out[i].r - 0.75f * in[i].r));
+      }
+    }
+    printf("Quality %d: largest error of the dry signal %.5f\n", media, error);
+    // Mu-law encoding is within a few percent.
+    CHECK(error < (media == 0 ? 0.01f : 0.001f));
+  }
+}
+
 void TestNothingPatched() {
   test_checker.Start("TestNothingPatched");
   Module m(3, 0);
@@ -534,6 +576,7 @@ int main() {
   TestManualGain();
   TestStoredGain();
   TestGainGesture();
+  TestDrySignal();
   TestNothingPatched();
   TestUnplugging();
   TestQualityButton();

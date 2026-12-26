@@ -176,6 +176,11 @@ void Processor::Process(
   echo_.set_time(slicer_.echo_steps(), slicer_.step_duration());
   echo_.Process(feedback, out, size);
 
+  // Wow and flutter simulation. The dry signal stays in time and in tune.
+  if (media_ == MEDIA_DIRTY_TAPE) {
+    wow_and_flutter_.Process(out, size);
+  }
+
   // Dry/wet balance.
   const float post_gain_dry = 0.75f;
   const float post_gain_wet = 0.75f;
@@ -189,11 +194,6 @@ void Processor::Process(
   for (size_t i = 0; i < size; ++i) {
     out[i] = dry_modulation.Next() * dry_signal[i] + \
         wet_modulation.Next() * out[i];
-  }
-  
-  // Wow and flutter simulation.
-  if (media_ == MEDIA_DIRTY_TAPE) {
-    wow_and_flutter_.Process(out, size);
   }
   
   pre_reverb_limiter_.Process(out, size);
