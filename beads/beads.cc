@@ -180,7 +180,7 @@ const SliceParameters& ReadSliceParameters() {
   p->loop = ui.loop();
   p->size = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SIZE) - 1.0f;
   p->shape = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) - 1.0f;
-  p->glitch = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f;
+  p->repeats = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f;
 
   ReadModulation(
       POTS_ADC_CHANNEL_TIME_AMOUNT,
@@ -206,7 +206,7 @@ const SliceParameters& ReadSliceParameters() {
       CV_ADC_CHANNEL_PITCH,
       NORMALIZATION_DETECTOR_CHANNEL_PITCH_CV,
       1.0f / 120.0f,
-      &p->glitch_modulation);
+      &p->repeats_modulation);
 
   CONSTRAIN(p->density, 0.0f, 1.0f);
   return *p;

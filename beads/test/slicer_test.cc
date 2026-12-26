@@ -412,76 +412,99 @@ int CountEvents(SliceSequencer* s, const SliceParameters& p, int from, int to) {
   return hits;
 }
 
-// SHAPE on the left: quieter and quieter, faster and faster.
-void TestBounce() {
-  test_checker.Start("TestBounce");
-  SliceSequencer s;
-  s.Init();
-  SliceParameters p = Neutral();
-  const float densities[] = { 0.267f, 0.327f, 0.208f, 0.148f, 0.0891f };
-  const int spans[] = { 4, 4, 2, 1, 1 };
-  const int steps[] = { 4, 8, 2, 1, 1 };
-  for (int d = 0; d < 5; ++d) {
-    p.density = densities[d];
-    int previous_count = 0;
-    for (int i = 1; i <= 10; ++i) {
-      p.shape = -0.1f * float(i);
-      vector<float> time;
-      vector<float> gain;
-      for (int j = 0; j < 64; ++j) {
-        s.StartStep(j, 16, false, p);
-        for (int k = 0; k < s.num_events() && j < steps[d]; ++k) {
-          time.push_back(float(j) + s.event(k).time);
-          gain.push_back(s.event(k).gain);
-          CHECK(s.event(k).slice == 0);
-        }
-      }
-      if (d == 4) {
-        continue;
-      }
-      CHECK(int(time.size()) - 1 >= previous_count);
-      previous_count = int(time.size()) - 1;
-      CHECK(time[0] == 0.0f && gain[0] == 1.0f);
-      CHECK(time.back() < float(spans[d]));
-      for (size_t k = 1; k < time.size(); ++k) {
-        CHECK(gain[k] < gain[k - 1]);
-        CHECK(k < 2 || time[k] - time[k - 1] < time[k - 1] - time[k - 2]);
-      }
-    }
-    printf("1 hit per %d steps: up to %d bounces\n", steps[d], previous_count);
-    CHECK(d == 4 || previous_count >= 4);
+// Level of a frequency in a part of the output, compared with the source.
+double Level(const vector<float>& x, long from, long to, double cycles) {
+  double a = 0.0;
+  double b = 0.0;
+  for (long i = from; i < to; ++i) {
+    // Hann window.
+    const double w = 0.5 - 0.5 * cos(2 * M_PI * (i - from) / (to - from));
+    a += w * x[i] * sin(2 * M_PI * cycles * i);
+    b += w * x[i] * cos(2 * M_PI * cycles * i);
   }
-  // Noon, and rolls: no bounces.
-  p.density = 0.148f;
-  p.shape = 0.0f;
-  CHECK(CountEvents(&s, p, 0, 64) == 64);
-  // The next hit is never preceded by a bounce with the same time.
-  p.shape = -1.0f;
-  p.glitch = 1.0f;
-  for (int i = 0; i <= 50; ++i) {
-    p.density = float(i) / 50.0f;
-    CountEvents(&s, p, 0, 64);
-  }
-
-  // As heard: a hit on each beat, then the same one, less and less loud.
-  Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
-  r.source = &Hits;
-  r.p.density = 0.267f;
-  r.p.size = 0.3f;
-  r.p.shape = -0.99f;
-  r.Run(6.0);
-  const long beat = r.pulses[36];
-  const float level = r.Peak(beat, beat + 1000);
-  const float ratio = 0.5f + 0.3f * (0.94f / 0.95f);
-  const float first = 24000.0f * (1.0f - ratio);
-  CHECK(fabsf(r.Peak(beat + long(first), beat + long(first) + 1000) -
-      ratio * level) < 0.02f * level);
-  CHECK(fabsf(r.Peak(beat + long(first * (1.0f + ratio)),
-      beat + long(first * (1.0f + ratio)) + 1000) -
-      ratio * ratio * level) < 0.02f * level);
+  return sqrt(a * a + b * b) * 4.0 / (to - from);
 }
 
-// SHAPE on the right: repeats alternate between left and right.
+float LowAndHigh(long t, const Rig& r) {
+  const double x = double(t) / r.rate();
+  return float(0.2 * sin(fmod(x * 100.0, 1.0) * 2 * M_PI) +
+      0.2 * sin(fmod(x * 4000.0, 1.0) * 2 * M_PI));
+}
+
+// SHAPE: hits get darker on the left, brighter on the right.
+void TestShape() {
+  test_checker.Start("TestShape");
+  for (int media = 0; media < 4; ++media) {
+    for (int i = -4; i <= 4; ++i) {
+      Rig r(media, false, 120.0);
+      r.source = &LowAndHigh;
+      r.p.density = 0.267f;  // Each beat.
+      r.p.size = 0.99f * 0.94f;  // Longer than that.
+      r.p.shape = float(i) / 4.0f;
+      r.Run(9.0);
+      const long beat = r.pulses[64];
+      const long part = long(r.rate() * 0.1);
+      const double high = 4000.0 / r.rate();
+      double level[5];
+      for (int j = 0; j < 5; ++j) {
+        level[j] = Level(r.out, beat + part * j, beat + part * (j + 1), high) /
+            (0.2 * kWet);
+      }
+      const double bass = Level(r.out, beat, beat + 5 * part, 100.0 / r.rate()) /
+          (0.2 * kWet);
+      printf("Quality %d, SHAPE %+.2f: 4kHz %.3f %.3f %.3f %.3f %.3f, "
+          "100Hz %.2f\n", media, r.p.shape, level[0], level[1], level[2],
+          level[3], level[4], bass);
+      CHECK(r.Peak(0, r.t) < 0.4f);
+      if (media == 0) {
+        // The wow and flutter spread the energy: measure all high frequencies.
+        double energy[2] = { 0.0, 0.0 };
+        for (int j = 0; j < 2; ++j) {
+          for (long k = beat + 3 * j * part + 100; k < beat + (3 * j + 1) * part;
+              ++k) {
+            const double d = r.out[k] - 2.0 * r.out[k - 1] + r.out[k - 2];
+            energy[j] += d * d;
+          }
+        }
+        CHECK(i == 0 || (i < 0
+            ? energy[0] > 1.5 * energy[1] : energy[1] > 1.5 * energy[0]));
+        continue;
+      }
+      for (int j = 1; j < 5; ++j) {
+        CHECK(i != 0 || level[j] > 0.8);
+        CHECK(i >= 0 || level[j] <= level[j - 1] + 0.01);
+        CHECK(i <= 0 || level[j] >= level[j - 1] - 0.01);
+      }
+      if (i == -4) CHECK(level[0] > 0.4 && level[4] < 0.02 && bass > 0.6);
+      if (i == 4) CHECK(level[0] < 0.02 && level[4] > 0.4 && bass > 0.6);
+    }
+  }
+  // Around noon: the original sound, exactly.
+  for (int i = 0; i < 2; ++i) {
+    Rig r(Processor::MEDIA_DIGITAL, false, 150.0);
+    r.source = &Mixed;
+    r.p.shape = i ? 0.045f : -0.045f;
+    r.Run(5.0);
+    float error = 0.0f;
+    for (long j = 160000; j < r.t; ++j) {
+      error = max(error, fabsf(r.out[j] - kWet * r.in[j - 4800 * 16 - 215]));
+    }
+    CHECK(error < 0.001f);
+  }
+  // No frequency which isn't in the source.
+  Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+  r.source = &Sine;
+  r.p.density = 0.267f;
+  r.p.size = 1.0f;
+  r.p.shape = -1.0f;
+  r.Run(9.0);
+  for (int k = 2; k < 40; ++k) {
+    CHECK(Level(r.out, r.pulses[64] + 2000, r.pulses[68] - 2000,
+        110.0 * k / 48000.0) < 0.003);
+  }
+}
+
+// PITCH on the right: repeats alternate between left and right.
 void TestLeak() {
   test_checker.Start("TestLeak");
   for (int mono = 0; mono < 2; ++mono) {
@@ -489,20 +512,20 @@ void TestLeak() {
     r.source = &Sine;
     r.p.density = 0.148f;
     r.p.size = 0.6f;
-    r.p.shape = 0.3f;  // 3 repeats.
+    r.p.repeats = 0.74f;  // 4 repeats.
     r.Run(6.0);
     bool same = true;
     for (size_t i = 0; i < r.out.size(); ++i) {
       same = same && fabsf(r.out[i] - r.right[i]) < 1e-6f;
     }
     CHECK(same);
-    r.p.shape = 1.0f;
+    r.p.repeats = 1.0f;
     r.Run(8.0);
-    // 250ms per step, 8 repeats of 1500 samples, 110 Hz: 436 per cycle.
+    // 250ms per step, 4 repeats of 3000 samples, 110 Hz: 436 per cycle.
     const long start = r.pulses[r.pulses.size() - 3];
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < 4; ++i) {
       float peak[2] = { 0.0f, 0.0f };
-      for (long j = start + 1500 * i + 700; j < start + 1500 * (i + 1); ++j) {
+      for (long j = start + 3000 * i + 700; j < start + 3000 * (i + 1); ++j) {
         peak[0] = max(peak[0], fabsf(r.out[j]));
         peak[1] = max(peak[1], fabsf(r.right[j]));
       }
@@ -525,19 +548,18 @@ void TestNoClicks() {
       Random::Seed(media * 2 + mono + 1);
       r.Run(3.0);
       for (int i = 0; i < 400; ++i) {
-        // Without crushed slices, which are made of steps.
         float* values[] = { &r.p.density, &r.p.order, &r.p.size, &r.p.shape,
-            &r.p.glitch };
+            &r.p.repeats };
         for (int j = 0; j < 5; ++j) {
           if (Random::GetFloat() < 0.3f) {
             *values[j] = j < 1
                 ? Random::GetFloat() : 2.0f * Random::GetFloat() - 1.0f;
           }
         }
-        r.p.glitch = min(r.p.glitch, 0.35f);
         SliceModulation* modulations[] = { &r.p.order_modulation,
-            &r.p.size_modulation, &r.p.shape_modulation };
-        for (int j = 0; j < 3; ++j) {
+            &r.p.size_modulation, &r.p.shape_modulation,
+            &r.p.repeats_modulation };
+        for (int j = 0; j < 4; ++j) {
           if (Random::GetFloat() < 0.2f) {
             modulations[j]->attenuverter = 2.0f * Random::GetFloat() - 1.0f;
             modulations[j]->cv = 2.0f * Random::GetFloat() - 1.0f;
@@ -591,7 +613,7 @@ void TestFeedbackIsBounded() {
     r.p.density = 1.0f;
     r.p.shape = 1.0f;
     r.p.order_modulation.attenuverter = 1.0f;
-    r.p.glitch = 1.0f;
+    r.p.repeats = 1.0f;
     r.Run(40.0);
     CHECK(r.Peak(0, r.t) <= 1.0f && r.Step(0) < 2.0f);
   }
@@ -856,121 +878,168 @@ void TestOrder() {
   CHECK(ok);
 }
 
-int KindOfGlitch(const SliceSequencer& s) {
-  const SliceEvent& e = s.event(0);
-  if (e.crush > 0.0f) return 5;
-  if (e.reverse) return 2;
-  if (s.num_events() >= 16) return 6;
-  if (s.num_events() > 1) return s.event(1).start > 0.0f ? 3 : 1;
-  return e.duration < 0.3f ? 4 : 0;
-}
-
-void TestGlitches() {
-  test_checker.Start("TestGlitches");
+// PITCH on the right: more and more repeats, in time.
+void TestRepeats() {
+  test_checker.Start("TestRepeats");
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  for (int side = -1; side <= 1; side += 2) {
-    vector<int> previous(16, 0);
-    for (int i = 0; i <= 30; ++i) {
-      p.glitch = float(side * i) / 30.0f;
-      vector<int> kinds;
-      for (int j = 0; j < 32; ++j) {
+  vector<int> previous(16, 1);
+  for (int i = 0; i <= 40; ++i) {
+    p.repeats = float(i) / 40.0f;
+    vector<int> repeats;
+    for (int j = 0; j < 32; ++j) {
+      s.StartStep(j, 16, false, p);
+      const int n = s.num_events();
+      CHECK(n >= 1 && n <= 4);
+      for (int k = 0; k < n; ++k) {
+        const SliceEvent& e = s.event(k);
+        CHECK(fabsf(e.time - float(k) / float(n)) < 1e-6f);
+        CHECK(e.slice == j % 16 && e.start == 0.0f);
+        CHECK((e.pan != 0.0f) == (k > 0 && i > 30));
+      }
+      if (j < 16) {
+        repeats.push_back(n);
+        CHECK(n >= previous[j]);
+      } else {
+        CHECK(repeats[j - 16] == n);
+      }
+    }
+    if (i % 5 == 0) {
+      printf("%.2f: ", p.repeats);
+      for (int j = 0; j < 16; ++j) printf("%d", repeats[j]);
+      printf("\n");
+    }
+    if (i <= 2) CHECK(repeats == vector<int>(16, 1));
+    if (i == 22) CHECK(!count(repeats.begin(), repeats.end(), 1));
+    if (i >= 31) CHECK(repeats == vector<int>(16, 4));
+    previous = repeats;
+  }
+
+  // Never fast enough to sound like a note: neither repeats nor fills. DENSITY
+  // itself goes faster.
+  for (double bpm = 40.0; bpm < 260.0; bpm += 7.0) {
+    const float step = 15.0f / bpm;
+    s.set_step_duration(step);
+    for (int i = 0; i < 2; ++i) {
+      p.repeats = i ? 1.0f : -1.0f;
+      int most = 0;
+      for (int j = 0; j < 256; ++j) {
         s.StartStep(j, 16, false, p);
-        CHECK(s.num_events() >= 1 && s.event(0).time == 0.0f);
-        const int kind = KindOfGlitch(s);
-        if (j < 16) {
-          kinds.push_back(kind);
-          // Once there, a glitch stays.
-          CHECK(!previous[j] || previous[j] == kind);
-          CHECK(!kind || (kind <= 3) == (side < 0));
-          CHECK(i > 9 || kind == 0 || kind == (side < 0 ? 1 : 4));
-        } else {
-          CHECK(kinds[j - 16] == kind);
-        }
+        most = max(most, s.num_events());
       }
-      if (i % 10 == 0) {
-        printf("%+.2f: ", p.glitch);
-        for (int j = 0; j < 16; ++j) printf("%c", ".SRHXCB"[kinds[j]]);
-        printf("\n");
-      }
-      if (i <= 1) CHECK(kinds == vector<int>(16, 0));
-      if (i == 30) {
-        CHECK(!count(kinds.begin(), kinds.end(), 0));
-        for (int k = 1; k <= 3; ++k) {
-          CHECK(count(kinds.begin(), kinds.end(), k + (side < 0 ? 0 : 3)));
-        }
-      }
-      previous = kinds;
+      CHECK(float(most) / step <= 35.01f && most >= 2);
+      if (fabs(bpm - 120.0) < 4.0) CHECK(most == 4);
     }
   }
-  // Cut and chopped slices leave a gap, even when SIZE is infinite.
-  p = Neutral();
-  p.size = 1.0f;
-  p.density = 0.327f;  // 1/2: one hit every 8 steps.
-  int gaps = 0;
-  int goes_on = 0;
-  for (int i = 0; i < 40; ++i) {
-    p.glitch = i & 1 ? 1.0f : -1.0f;
-    s.Mutate();
-    s.StartStep(0, 16, true, p);
-    const bool infinite = s.event(0).infinite;
-    s.StartStep(1, 16, false, p);
-    CHECK(s.num_events() == (infinite ? 1 : 0));
-    ++(infinite ? goes_on : gaps);
-  }
-  CHECK(gaps > 5 && goes_on > 5);
+  s.set_step_duration(0.125f);
 
   // Every combination gives valid, ordered events.
-  for (int i = 0; i < 20000; ++i) {
+  for (int i = 0; i < 40000; ++i) {
     p.density = Random::GetFloat();
     p.size = 2.0f * Random::GetFloat() - 1.0f;
     p.shape = 2.0f * Random::GetFloat() - 1.0f;
-    p.glitch = 2.0f * Random::GetFloat() - 1.0f;
+    p.repeats = 2.0f * Random::GetFloat() - 1.0f;
     p.order = 2.0f * Random::GetFloat() - 1.0f;
     SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
         3.0f * Random::GetFloat() - 1.5f, i & 1);
+    SetModulation(&p.repeats_modulation, 2.0f * Random::GetFloat() - 1.0f,
+        3.0f * Random::GetFloat() - 1.5f, i & 2);
     if (i % 3 == 0) s.Mutate();
     if (i % 7 == 0) { p.density = 0.5f; p.size = 1.0f; }
     CountEvents(&s, p, i % 256, i % 256 + 1);
   }
+}
 
-  // As heard: glitches never go off the clock, nor out of range.
-  for (int media = 0; media < 4; ++media) {
-    for (int side = -1; side <= 1; side += 2) {
-      Rig r(media, false, 125.0);
-      r.source = &Hits;
-      r.p.glitch = float(side);
-      r.Run(8.0);
-      CHECK(r.Step(0) < 2.0f);
-      CHECK(r.Peak(r.t / 2, r.t) > 0.05f && r.Peak(0, r.t) < 1.0f);
+// PITCH on the left: the end of phrases gets stuck.
+void TestFills() {
+  test_checker.Start("TestFills");
+  SliceSequencer s;
+  s.Init();
+  SliceParameters p = Neutral();
+  const int phrases[] = { 64, 32, 16, 16 };
+  const int lengths[] = { 4, 4, 4, 8 };
+  for (int setting = 0; setting < 4; ++setting) {
+    p.repeats = -0.05f - 0.95f * (float(setting) + 0.5f) / 4.0f;
+    vector<vector<float> > all;
+    for (int pass = 0; pass < 3; ++pass) {
+      if (pass == 2) s.Mutate();
+      vector<float> events;
+      for (int i = 0; i < 256; ++i) {
+        s.StartStep(i, 16, false, p);
+        const int position = i % phrases[setting] - phrases[setting] + \
+            lengths[setting];
+        const int source = (i - position) % 16;
+        if (position < 0) {
+          CHECK(s.num_events() == 1 && (pass == 2 || s.event(0).slice == i % 16));
+          continue;
+        }
+        CHECK(position || s.num_events());
+        for (int j = 0; j < s.num_events(); ++j) {
+          const SliceEvent& e = s.event(j);
+          CHECK((pass == 2 || e.slice == source) && e.start == 0.0f);
+          // Without gaps nor overlaps.
+          if (events.size()) {
+            const float gap = float(i) + e.time - events.back();
+            CHECK(position + j == 0 || fabsf(gap) < 1e-5f);
+          }
+          events.push_back(e.reverse ? -1.0f : 1.0f);
+          events.push_back(float(i) + e.time);
+          events.push_back(float(i) + e.time + e.duration);
+        }
+        if (position == lengths[setting] - 1) {
+          CHECK(fabsf(events.back() - float(i + 1)) < 1e-5f);
+        }
+      }
+      all.push_back(events);
     }
+    CHECK(all[0] == all[1] && all[0] != all[2]);
+    printf("Fills %d: %d pieces in 16 bars\n", setting, int(all[0].size() / 3));
+    s.Restore();
+  }
+  // Silence stays silent.
+  p.density = 0.5f;
+  p.repeats = -1.0f;
+  CHECK(CountEvents(&s, p, 0, 64) == 0);
+
+  // As heard, on the last beat of each bar; what SIZE holds goes on afterwards.
+  for (int i = 0; i < 3; ++i) {
+    Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
+    r.source = &Hits;
+    r.p.density = i == 0 ? 0.148f : (i == 1 ? 0.5f : 0.475f * 7.5f / 8.0f);
+    r.p.size = i == 0 ? 0.3f : 1.0f;
+    r.p.repeats = -0.64f;
+    r.Run(18.0);
+    int intact = 0;
+    int stuck = 0;
+    for (size_t j = 48; j + 1 < r.pulses.size(); ++j) {
+      if (j % 16 < 12) {
+        // The attack at the end of a reversed fill reaches the next bar.
+        CHECK(Heard(r, j) == int(j % 16) || (j % 16 == 0 && Heard(r, j) == 12));
+        ++intact;
+      } else {
+        stuck += Heard(r, j) == 12;
+      }
+    }
+    printf("Fills heard: %d steps intact, %d stuck\n", intact, stuck);
+    CHECK(intact > 60 && stuck > 8);
   }
 
-  // The plain loop can be glitched too, and comes back afterwards.
-  Rig plain(3, false, 120.0);
-  Rig* none = &plain;
-  none->source = &Hits;
-  none->p.density = 0.5f;
-  none->p.size = 1.0f;
-  none->Run(8.0);
-  const vector<float> clean = none->out;
+  // The hits of the plain loop can be repeated too, and come back afterwards.
   Rig r(3, false, 120.0);
   r.source = &Hits;
   r.p.density = 0.5f;
   r.p.size = 1.0f;
-  r.p.glitch = -0.5f;
+  r.p.repeats = 0.3f;
   r.Run(8.0);
   int same = 0;
   int changed = 0;
   for (int i = 48; i < 62; ++i) {
-    float error = 0.0f;
-    for (long j = r.pulses[i] + 400; j < r.pulses[i] + 5500; ++j) {
-      error = max(error, fabsf(r.out[j] - clean[j]));
-    }
-    ++(error < 0.001f ? same : changed);
+    CHECK(Heard(r, i) == i % 16);
+    const float second = r.Peak(r.pulses[i] + 1500, r.pulses[i] + 5500);
+    ++(second > 0.05f ? changed : same);
   }
-  printf("Glitched loop: %d steps changed, %d intact\n", changed, same);
+  printf("Plain loop: %d steps repeated, %d intact\n", changed, same);
   CHECK(same >= 3 && changed >= 3);
 }
 
@@ -1066,10 +1135,10 @@ void TestRhythms() {
   }
 
   p = Neutral();
-  p.shape = 1.0f;
-  CHECK(CountEvents(&s, p, 0, 16) == 128);
+  p.repeats = 1.0f;
+  CHECK(CountEvents(&s, p, 0, 16) == 64);
   p.density = 0.0f;
-  CHECK(CountEvents(&s, p, 0, 16) == 512);
+  CHECK(CountEvents(&s, p, 0, 16) == 64);
 }
 
 static Echo echo;
@@ -1226,14 +1295,15 @@ int main() {
   TestVariations();
   TestAttenurandomizers();
   TestOrder();
-  TestGlitches();
+  TestRepeats();
+  TestFills();
   TestLongLoops();
   TestTransparency();
   TestTiming();
   TestOffsetFreezeAndDivisions();
   TestStopAndRestart();
   TestInfinite();
-  TestBounce();
+  TestShape();
   TestLeak();
   TestNoClicks();
   TestFeedbackIsBounded();

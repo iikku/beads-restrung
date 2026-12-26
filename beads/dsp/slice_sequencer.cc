@@ -43,14 +43,11 @@ const float kDeadZone = 0.05f;
 // The duration is infinite beyond this point of either side of SIZE.
 const float kInfiniteSize = 0.94f;
 
-// The longest time taken by all the bounces of a hit, and the shortest time
-// between two of them, in steps.
-const float kBounceSpan = 4.0f;
-const float kMinBounceInterval = 1.0f / 16.0f;
-const int kMaxBounces = 8;
-
-// SHAPE at which ratchets start leaking to the left and right: 4 repeats.
-const float kLeakStart = 0.4f;
+// Repeats: the part of the knob which adds them to more and more hits. Then,
+// there are more of them, and they leak to the left and right.
+const float kAllRepeated = 0.5f;
+const float kLeakStart = 0.75f;
+const int kMaxRepeats = 4;
 const float kMaxLeak = 0.75f;
 
 // First step on the left.
@@ -72,21 +69,28 @@ enum RandomPurpose {
   RANDOM_MUTATION,
   RANDOM_SLICE,
   RANDOM_SHUFFLE,
-  RANDOM_GLITCH,
-  RANDOM_GLITCH_TYPE,
-  RANDOM_GLITCH_VARIANT
+  RANDOM_REPEATS,
+  RANDOM_NUM_REPEATS,
+  RANDOM_FILL
 };
 
 // The proportion of steps which play another slice after a mutation.
 const float kMutationAmount = 0.25f;
 
-// Glitches: number of repeats, number of on/off cycles, duration in steps,
-// number of repeats per step, position of the repeated part in the slice.
-const int kStutters[] = { 2, 4, 8 };
-const int kChops[] = { 2, 4, 4 };
-const float kCuts[] = { 0.0625f, 0.125f, 0.25f };
-const int kBuzzes[] = { 16, 24, 32 };
-const float kBuzzStart = 0.125f;
+// Fills: how often, and how long they are, in steps.
+const int kNumFillSettings = 4;
+const int kPhrases[] = { 64, 32, 16, 16 };
+const int kFillLengths[] = { 4, 4, 4, 8 };
+
+// How many times the same place is played from its beginning in each step. The
+// last one goes on during the dots.
+const int kNumFills = 4;
+const char* const kFillStarts[] = { "1.1.", "1111", "1...", "1.11" };
+const char* const kFillEnds[] = { "1124", "1.24", "2224", "1244" };
+const float kReversedFills = 0.25f;
+
+// The longest sweep of the filter, in steps.
+const int kMaxSweep = 16;
 
 // The part of a bipolar parameter beyond its dead zone, from 0 to 1.
 inline float Amount(float x) {
@@ -169,9 +173,12 @@ void SliceSequencer::Init() {
   held_type_ = SLICE_EVENT_HIT;
   held_slice_ = 0;
   held_position_ = 0.0f;
-  num_bounces_ = 0;
-  bounce_interval_ = 0.0f;
-  bounce_ratio_ = 0.0f;
+  max_repeats_ = kMaxRepeats;
+  fill_length_ = 0;
+  fill_position_ = 0;
+  fill_random_ = 0;
+  fill_slice_ = 0;
+  fill_reverse_ = false;
   num_events_ = 0;
   for (int i = 0; i < 4; ++i) {
     lfo_[i].Init();
@@ -237,16 +244,80 @@ int SliceSequencer::CountHits(int long_step) const {
   return kPatterns[rhythm_ - RHYTHM_FIRST_PATTERN][step] == 'x' ? 1 : 0;
 }
 
-// Three kinds of glitches on each side. Turning the knob first adds those of the
-// first kind, one step after the other, then those of the next one. At the end,
-// there is one on each hit.
-SliceSequencer::Glitch SliceSequencer::SelectGlitch(
-    int step, float amount) const {
-  const int side = amount < 0.0f ? 0 : 3;
-  const int kind = int(Random(step, RANDOM_GLITCH_TYPE + 16 * side) * 3.0f);
-  const float threshold = float(kind) + Random(step, RANDOM_GLITCH + 16 * side);
-  return 3.0f * Amount(amount) > threshold
-      ? Glitch(GLITCH_STUTTER + side + kind) : GLITCH_NONE;
+// How many times to play a hit. Turning the knob repeats more and more hits, by
+// a number which depends on the step, then all of them as often as possible.
+int SliceSequencer::CountRepeats(int step, int hits, float amount) const {
+  const int most = min(max_repeats_, kMaxRepeats) / max(hits, 1);
+  if (most < 2 || amount <= kAllRepeated * Random(step, RANDOM_REPEATS)) {
+    return 1;
+  }
+  int repeats = 2 + int(
+      Random(step, RANDOM_NUM_REPEATS) * float(kMaxRepeats - 1));
+  if (amount > kAllRepeated) {
+    const float x = (amount - kAllRepeated) / (kLeakStart - kAllRepeated);
+    repeats = max(repeats, x < 0.5f ? 3 : kMaxRepeats);
+  }
+  return min(repeats, most);
+}
+
+// Called on the beat. Fills are part of the 16 bars: they come back the same,
+// until the pattern mutates.
+void SliceSequencer::SelectFill(
+    int long_step, int slice, bool reverse, float amount) {
+  const bool filling = fill_length_ != 0;
+  fill_length_ = 0;
+  if (amount >= 0.0f || Amount(amount) == 0.0f) {
+    return;
+  }
+  const int setting = min(
+      int(Amount(amount) * float(kNumFillSettings)), kNumFillSettings - 1);
+  const int length = kFillLengths[setting];
+  const int phrase = kPhrases[setting];
+  const int position = long_step % phrase - (phrase - length);
+  if (position < 0) {
+    return;
+  }
+  fill_length_ = length;
+  fill_position_ = position;
+  if (position == 0 || !filling) {
+    fill_random_ = Hash(
+        long_step, generation_[long_step % kStepsPerBar], RANDOM_FILL);
+    fill_slice_ = slice;
+    fill_reverse_ = reverse != (HashToFloat(fill_random_) < kReversedFills);
+  }
+}
+
+// One step of a fill.
+void SliceSequencer::Fill(float shape) {
+  const int i = fill_position_ % kStepsPerBeat;
+  const bool end = fill_length_ - fill_position_ <= kStepsPerBeat;
+  const int index = (fill_random_ >> 4) % kNumFills;
+  const char* fill = end ? kFillEnds[index] : kFillStarts[index];
+  ++fill_position_;
+  if (fill[i] == '.') {
+    return;
+  }
+  int repeats = fill[i] - '0';
+  while (repeats > max_repeats_) {
+    repeats >>= 1;
+  }
+  float duration = 1.0f / float(repeats);
+  for (int j = i + 1; j < kStepsPerBeat && fill[j] == '.'; ++j) {
+    duration += 1.0f;
+  }
+  for (int j = 0; j < repeats; ++j) {
+    SliceEvent* e = &event_[num_events_++];
+    e->type = SLICE_EVENT_HIT;
+    e->time = float(j) / float(repeats);
+    e->slice = fill_slice_;
+    e->start = 0.0f;
+    e->duration = duration;
+    e->pan = 0.0f;
+    e->shape = shape;
+    e->sweep = duration;
+    e->infinite = false;
+    e->reverse = fill_reverse_;
+  }
 }
 
 // A random permutation of the first steps of the pattern.
@@ -332,43 +403,11 @@ void SliceSequencer::Continue(int loop) {
   e->slice = held_slice_;
   e->start = held_position_;
   e->duration = 1.0f;
-  e->gain = 1.0f;
   e->pan = 0.0f;
-  e->crush = 0.0f;
+  e->shape = 0.0f;
+  e->sweep = 0.0f;
   e->infinite = true;
   e->reverse = held_reverse_;
-}
-
-// The last event bounces like a ball: the intervals and the gain are multiplied
-// by the same ratio each time. All the bounces fit in the given span, which
-// starts with the event.
-void SliceSequencer::StartBounce(float shape, float span) {
-  const float amount = Amount(shape);
-  num_bounces_ = 0;
-  if (shape > 0.0f || amount == 0.0f) {
-    return;
-  }
-  num_bounces_ = min(1 + int(amount * float(kMaxBounces)), kMaxBounces);
-  bounce_ratio_ = 0.5f + 0.3f * amount;
-  bounce_interval_ = min(span, kBounceSpan) * (1.0f - bounce_ratio_);
-  bounce_ = event_[num_events_ - 1];
-  bounce_.time += bounce_interval_;
-  bounce_.gain *= bounce_ratio_;
-}
-
-// Adds the bounces which happen before the given time.
-void SliceSequencer::Bounce(float end) {
-  while (num_bounces_ && bounce_.time < end) {
-    if (bounce_interval_ < kMinBounceInterval || num_events_ >= MAX_EVENTS) {
-      num_bounces_ = 0;
-      return;
-    }
-    event_[num_events_++] = bounce_;
-    --num_bounces_;
-    bounce_interval_ *= bounce_ratio_;
-    bounce_.time += bounce_interval_;
-    bounce_.gain *= bounce_ratio_;
-  }
 }
 
 void SliceSequencer::StartStep(
@@ -400,13 +439,8 @@ void SliceSequencer::StartStep(
   }
   held_ = held_ && infinite_ && !restarted;
   held_position_ += 1.0f;
-  bounce_.time -= 1.0f;
-  if (restarted) {
-    num_bounces_ = 0;
-  }
-  const Glitch glitch = SelectGlitch(
-      step, ModulateBipolar(p.glitch, p.glitch_modulation, lfo_[3], true));
-  const int variant = int(Random(step, RANDOM_GLITCH_VARIANT) * 3.0f);
+  const float repeats_value = ModulateBipolar(
+      p.repeats, p.repeats_modulation, lfo_[3], true);
 
   bool reverse = size < 0.0f;
   int slice = long_step % loop;
@@ -415,124 +449,79 @@ void SliceSequencer::StartStep(
   }
   slice = (Reorder(slice, loop, p.order) +
       ModulateSteps(p.order_modulation, lfo_[0], loop)) % loop;
+
+  // Fills replace all hits, but there are none when nothing plays.
+  if (restarted) {
+    fill_length_ = 0;
+  }
+  if (step % kStepsPerBeat == 0 || restarted) {
+    SelectFill(long_step, slice, reverse, repeats_value);
+  }
+  const float shape = looping ? 0.0f : ModulateBipolar(
+      p.shape, p.shape_modulation, lfo_[2], hits > 0 || fill_length_ > 0);
+  if (fill_length_ && (!looping || infinite_)) {
+    // What was held goes on afterwards.
+    Fill(shape);
+    return;
+  }
+
+  const float amount = repeats_value > 0.0f ? Amount(repeats_value) : 0.0f;
+  int repeats = CountRepeats(step, hits, amount);
   if (!hits) {
-    if (infinite_ && looping) {
-      num_bounces_ = 0;
-      if (!Loop(long_step, loop, slice, reverse) || glitch == GLITCH_NONE) {
-        return;
-      }
-      // Replace this step of the loop, which comes back on the next one.
-      num_events_ = 0;
-      hits = 1;
-    } else {
+    if (!infinite_ || !looping) {
       if (held_) {
         Continue(loop);
       }
-      const int first_bounce = num_events_;
-      Bounce(1.0f);
-      if (num_events_ > first_bounce) {
-        Hold();
-      }
       return;
     }
+    if (!Loop(long_step, loop, slice, reverse) || repeats == 1) {
+      return;
+    }
+    // Replace this step of the loop, which comes back on the next one.
+    num_events_ = 0;
+    hits = 1;
   } else if (generation_[step] &&
       Random(step, RANDOM_MUTATION) < kMutationAmount) {
     slice += int(Random(step, RANDOM_SLICE) * float(loop));
     slice %= loop;
   }
-  const bool in_loop = held_ && held_type_ == SLICE_EVENT_LOOP && looping;
+  const float interval = 1.0f / float(hits * repeats);
 
   // For how long: from 1/8 of a step around noon, to a bar.
-  float duration = in_loop ? 1.0f : SemitonesToRatio(
+  const float duration = looping ? interval : SemitonesToRatio(
       12.0f * (7.0f * min(Amount(size) / kInfiniteSize, 1.0f) - 3.0f));
-  bool infinite = infinite_ && !in_loop;
-
-  // Ratchets.
-  const int ratchets[] = { 1, 2, 3, 4, 6, 8 };
-  int repeats = 1;
-  float leak = 0.0f;
-  const float shape_value = in_loop ? 0.0f : ModulateBipolar(
-      p.shape, p.shape_modulation, lfo_[2], true);
-  const float shape = Amount(shape_value);
-  if (shape_value > 0.0f && shape > 0.0f) {
-    repeats = ratchets[1 + min(int(shape * 5.0f), 4)];
-    leak = kMaxLeak * max((shape - kLeakStart) / (1.0f - kLeakStart), 0.0f);
-  }
-
-  // Glitches which cut the slice into pieces replace the repeats of SHAPE.
-  float start = 0.0f;
-  float crush = 0.0f;
-  bool in_pieces = true;
-  switch (glitch) {
-    case GLITCH_STUTTER:
-      repeats = kStutters[variant];
-      duration = 1.0f / float(hits * repeats);
-      break;
-    case GLITCH_CHOP:
-      repeats = kChops[variant];
-      duration = 0.5f / float(hits * repeats);
-      infinite = false;
-      break;
-    case GLITCH_BUZZ:
-      hits = 1;
-      repeats = kBuzzes[variant];
-      start = kBuzzStart;
-      duration = 1.0f / float(repeats);
-      break;
-    default:
-      in_pieces = false;
-      if (glitch == GLITCH_REVERSE) {
-        reverse = !reverse;
-      } else if (glitch == GLITCH_CUT) {
-        duration = min(duration, kCuts[variant]);
-        infinite = false;
-      } else if (glitch == GLITCH_CRUSH) {
-        crush = float(variant + 1) / 3.0f;
-      }
-      break;
-  }
-  if (in_pieces) {
-    leak = 0.0f;
-  }
+  const bool infinite = infinite_ && !looping;
+  const float leak = kMaxLeak * \
+      max((amount - kLeakStart) / (1.0f - kLeakStart), 0.0f);
 
   // How long until the next hit.
   int gap = 1;
-  while (gap < int(kBounceSpan) &&
-      !CountHits((long_step + gap) % kMaxLoopSteps)) {
+  while (gap < kMaxSweep && !CountHits((long_step + gap) % kMaxLoopSteps)) {
     ++gap;
   }
 
-  num_bounces_ = 0;
-  const float interval = 1.0f / float(hits * repeats);
   for (int i = 0; i < hits; ++i) {
     for (int j = 0; j < repeats && num_events_ < MAX_EVENTS; ++j) {
+      const bool last = i == hits - 1 && j == repeats - 1;
+      const float available = interval + (last ? float(gap - 1) : 0.0f);
       SliceEvent* e = &event_[num_events_++];
       e->type = SLICE_EVENT_HIT;
       e->time = float(i * repeats + j) * interval;
       e->slice = slice;
-      // Hits on 1/32 and 1/64 play the slice in order, and so do the pieces of
-      // a chopped slice. Repeats start from the same place.
-      e->start = start + float(i) / float(hits);
-      if (glitch == GLITCH_CHOP) {
-        e->start += float(j) * interval;
-      }
+      // Hits on 1/32 and 1/64 play the slice in order. Repeats start from the
+      // same place.
+      e->start = float(i) / float(hits);
       e->duration = duration;
-      e->gain = 1.0f;
       e->pan = j == 0 ? 0.0f : (j & 1 ? -leak : leak);
-      e->crush = crush;
+      e->shape = shape;
+      e->sweep = infinite ? available : min(duration, available);
       e->infinite = infinite;
       e->reverse = reverse;
     }
-    if (!in_pieces) {
-      const bool last = i == hits - 1;
-      StartBounce(shape_value, interval + (last ? float(gap - 1) : 0.0f));
-      Bounce(last ? 1.0f : float((i + 1) * repeats) * interval);
-    }
   }
-  if (in_loop) {
-    return;
+  if (!looping) {
+    Hold();
   }
-  Hold();
 }
 
 // If the last event is infinite, prolong it during the next steps.

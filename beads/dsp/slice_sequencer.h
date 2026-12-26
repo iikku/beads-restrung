@@ -59,12 +59,13 @@ struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
   float order;  // Negative: shifts by beats. Positive: reorders the bar.
   float size;  // Duration, reversed when negative. Infinite at both ends.
-  float shape;  // Negative: bounces. Positive: ratchets, then stereo leak.
-  float glitch;  // Negative: stays rhythmic. Positive: breaks the sound.
+  float shape;  // Each hit gets darker when negative, brighter when positive.
+  // Negative: fills at the end of phrases. Positive: hits are repeated.
+  float repeats;
   SliceModulation order_modulation;  // Moves by steps, up to one loop.
   SliceModulation size_modulation;
   SliceModulation shape_modulation;
-  SliceModulation glitch_modulation;
+  SliceModulation repeats_modulation;
   int loop;  // The longest loop allowed, in steps: a power of two.
 };
 
@@ -84,9 +85,11 @@ struct SliceEvent {
   // an infinite duration.
   float start;
   float duration;  // In steps.
-  float gain;
   float pan;  // -1 to 1. What one side loses leaks to the other.
-  float crush;  // 0 to 1: loss of sample rate and resolution.
+  // The filter closes when negative, and opens when positive, in this number of
+  // steps.
+  float shape;
+  float sweep;
   bool infinite;  // Until the next step, which may prolong it.
   bool reverse;
 };
@@ -129,10 +132,15 @@ class SliceSequencer {
   SliceSequencer() { }
   ~SliceSequencer() { }
 
-  enum { MAX_EVENTS = 33 };
+  enum { MAX_EVENTS = 8 };
 
   void Init();
   void StartStep(int step, int loop, bool restarted, const SliceParameters& p);
+
+  // In seconds. Limits the rate of the repeats, which would sound like a note.
+  inline void set_step_duration(float duration) {
+    max_repeats_ = std::max(int(duration * 35.0f), 1);
+  }
 
   // Changes the pattern now.
   void Mutate();
@@ -169,27 +177,17 @@ class SliceSequencer {
     NUM_ORDERS
   };
 
-  enum Glitch {
-    GLITCH_NONE,
-    GLITCH_STUTTER,
-    GLITCH_REVERSE,
-    GLITCH_CHOP,
-    GLITCH_CUT,
-    GLITCH_CRUSH,
-    GLITCH_BUZZ
-  };
-
   void SelectRhythm(float density);
   int CountHits(int long_step) const;
   float Random(int step, int purpose) const;
-  Glitch SelectGlitch(int step, float amount) const;
+  int CountRepeats(int step, int hits, float amount) const;
+  void SelectFill(int long_step, int slice, bool reverse, float amount);
+  void Fill(float shape);
   int Reorder(int step, int loop, float order) const;
   int Shuffle(int step, int size) const;
   bool Loop(int long_step, int loop, int slice, bool reverse);
   void Hold();
   void Continue(int loop);
-  void StartBounce(float shape, float span);
-  void Bounce(float end);
 
   int rhythm_;
   uint32_t generation_[kStepsPerBar];
@@ -204,11 +202,14 @@ class SliceSequencer {
 
   SliceLfo lfo_[4];
 
-  // The next bounce of the last hit.
-  SliceEvent bounce_;  // Its time may be beyond the end of the step.
-  int num_bounces_;
-  float bounce_interval_;
-  float bounce_ratio_;
+  int max_repeats_;  // Per step.
+
+  // The end of a phrase, during which the same place is repeated.
+  int fill_length_;  // In steps, 0 when there is none.
+  int fill_position_;
+  uint32_t fill_random_;
+  int fill_slice_;
+  bool fill_reverse_;
 
   int num_events_;
   SliceEvent event_[MAX_EVENTS];

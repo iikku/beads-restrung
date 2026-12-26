@@ -214,17 +214,17 @@ inline void PrepareSynthetic(
     processor.Configure(Processor::MEDIA_DIGITAL, false);
     stmlib::Random::Seed(kStimulusSeed);
   }
-  // As many repeats as possible, as long as possible, with all glitches.
+  // As many repeats as possible, as long as possible, all of them repeated.
   p.density = 1.0f;
   p.order = 1.0f;
   p.size = 1.0f;
   p.shape = 1.0f;
-  p.glitch = 1.0f;
+  p.repeats = 1.0f;
   p.order_modulation.attenuverter = 1.0f;
   p.order_modulation.has_cv = false;
   p.size_modulation.attenuverter = 0.0f;
   p.shape_modulation.attenuverter = 0.0f;
-  p.glitch_modulation.attenuverter = 0.0f;
+  p.repeats_modulation.attenuverter = 0.0f;
   p.loop = kMaxLoopSteps;
   m.feedback = kSyntheticMix;
   m.dry_wet = kSyntheticMix;
