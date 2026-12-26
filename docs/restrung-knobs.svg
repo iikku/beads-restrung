@@ -1,0 +1,262 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 892" width="1080" height="892" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="What each knob of Restrung does, by position from fully left to fully right"><rect width="1080" height="892" rx="10" fill="#ffffff"/><text x="16.0" y="30.0" font-size="19" text-anchor="start" fill="#1f2937" font-weight="700">Restrung: what each knob does, by position</text>
+<text x="162.0" y="64.0" font-size="12" text-anchor="start" fill="#5b6472" font-weight="700">7 o'clock</text>
+<text x="252.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">8</text>
+<text x="342.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">9</text>
+<text x="432.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">10</text>
+<text x="522.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">11</text>
+<text x="612.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">12</text>
+<text x="702.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">1</text>
+<text x="792.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">2</text>
+<text x="882.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">3</text>
+<text x="972.0" y="64.0" font-size="12" text-anchor="middle" fill="#5b6472" font-weight="700">4</text>
+<text x="1062.0" y="64.0" font-size="12" text-anchor="end" fill="#5b6472" font-weight="700">5 o'clock</text>
+<line x1="162.0" y1="70" x2="162.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="252.0" y1="70" x2="252.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="342.0" y1="70" x2="342.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="432.0" y1="70" x2="432.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="522.0" y1="70" x2="522.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="612.0" y1="70" x2="612.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="702.0" y1="70" x2="702.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="792.0" y1="70" x2="792.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="882.0" y1="70" x2="882.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="972.0" y1="70" x2="972.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<line x1="1062.0" y1="70" x2="1062.0" y2="78" stroke="#9ca3af" stroke-width="1"/>
+<text x="162.0" y="46.0" font-size="11" text-anchor="start" fill="#5b6472">fully left</text>
+<text x="612.0" y="46.0" font-size="11" text-anchor="middle" fill="#5b6472">noon</text>
+<text x="1062.0" y="46.0" font-size="11" text-anchor="end" fill="#5b6472">fully right</text>
+<text x="16.0" y="112.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">DENSITY</text>
+<text x="16.0" y="129.0" font-size="11" text-anchor="start" fill="#5b6472">When slices play</text>
+<rect x="162.0" y="92" width="53.4" height="40" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="188.7" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/64</text>
+<rect x="162.0" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="188.7" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">1</text>
+<rect x="215.4" y="92" width="53.4" height="40" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="242.2" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/32</text>
+<rect x="215.4" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="242.2" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">1</text>
+<rect x="268.9" y="92" width="53.4" height="40" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="295.6" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/16</text>
+<rect x="268.9" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="295.6" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="322.3" y="92" width="53.4" height="40" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="349.0" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/8</text>
+<rect x="322.3" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="349.0" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="375.8" y="92" width="53.4" height="40" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="402.5" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/4</text>
+<rect x="375.8" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="402.5" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="429.2" y="92" width="53.4" height="40" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="455.9" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1/2</text>
+<rect x="429.2" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="455.9" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="482.6" y="92" width="53.4" height="40" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="509.3" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">1 bar</text>
+<rect x="482.6" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="509.3" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="536.1" y="92" width="53.4" height="40" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="562.8" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">2 bars</text>
+<rect x="536.1" y="136" width="53.4" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="562.8" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="589.5" y="92" width="45.0" height="40" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">silent*</text>
+<rect x="589.5" y="136" width="45.0" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="634.5" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="653.9" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="634.5" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="653.9" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="673.4" y="92" width="38.9" height="40" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="692.8" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">5</text>
+<rect x="673.4" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="692.8" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="712.2" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="731.7" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">5</text>
+<rect x="712.2" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="731.7" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="751.1" y="92" width="38.9" height="40" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="770.5" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">5</text>
+<rect x="751.1" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="770.5" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">4</text>
+<rect x="790.0" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="809.4" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">6</text>
+<rect x="790.0" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="809.4" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="828.8" y="92" width="38.9" height="40" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="848.2" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">7</text>
+<rect x="828.8" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="848.2" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="867.7" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="887.1" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">9</text>
+<rect x="867.7" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="887.1" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">3</text>
+<rect x="906.5" y="92" width="38.9" height="40" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="926.0" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">11</text>
+<rect x="906.5" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="926.0" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">2</text>
+<rect x="945.4" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="964.8" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">13</text>
+<rect x="945.4" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="964.8" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">2</text>
+<rect x="984.3" y="92" width="38.9" height="40" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1003.7" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">16+</text>
+<rect x="984.3" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1003.7" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">1</text>
+<rect x="1023.1" y="92" width="38.9" height="40" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1042.6" y="116.3" font-size="12" text-anchor="middle" fill="#1f2937">32+</text>
+<rect x="1023.1" y="136" width="38.9" height="20" fill="#f3f4f6" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1042.6" y="150.0" font-size="11" text-anchor="middle" fill="#1f2937">1</text>
+<text x="16.0" y="150.0" font-size="11" text-anchor="start" fill="#5b6472">Delay repeats every</text>
+<text x="162.0" y="172.0" font-size="12" text-anchor="start" fill="#5b6472">Left: one steady hit per 1/64 … 2 bars.  Right: patterns, with the number of hits per bar; + ends in a faster roll.  Grey row: time between delay repeats, in sixteenths.</text>
+<text x="162.0" y="188.0" font-size="12" text-anchor="start" fill="#5b6472">* With SIZE fully left or right, the plain loop plays instead.</text>
+<text x="16.0" y="232.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">TIME</text>
+<text x="16.0" y="249.0" font-size="11" text-anchor="start" fill="#5b6472">Which slice plays</text>
+<rect x="162.0" y="212" width="142.5" height="46" fill="#93c5fd" stroke="#ffffff" stroke-width="1.5"/>
+<text x="233.2" y="239.3" font-size="12" text-anchor="middle" fill="#1f2937">1 beat ago</text>
+<rect x="304.5" y="212" width="142.5" height="46" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="375.8" y="239.3" font-size="12" text-anchor="middle" fill="#1f2937">2 beats ago</text>
+<rect x="447.0" y="212" width="142.5" height="46" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="518.2" y="239.3" font-size="12" text-anchor="middle" fill="#1f2937">3 beats ago</text>
+<rect x="589.5" y="212" width="45.0" height="46" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="232.2" font-size="11" text-anchor="middle" fill="#1f2937">1 loop</text>
+<text x="612.0" y="245.7" font-size="11" text-anchor="middle" fill="#1f2937">ago</text>
+<rect x="634.5" y="212" width="85.5" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="677.2" y="232.1" font-size="12" text-anchor="middle" fill="#1f2937">Half beats</text>
+<text x="677.2" y="246.6" font-size="12" text-anchor="middle" fill="#1f2937">twice</text>
+<rect x="720.0" y="212" width="85.5" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="762.8" y="232.1" font-size="12" text-anchor="middle" fill="#1f2937">Swap beats</text>
+<text x="762.8" y="246.6" font-size="12" text-anchor="middle" fill="#1f2937">2 1 4 3</text>
+<rect x="805.5" y="212" width="85.5" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="848.3" y="232.1" font-size="12" text-anchor="middle" fill="#1f2937">Sixteenths</text>
+<text x="848.3" y="246.6" font-size="12" text-anchor="middle" fill="#1f2937">backwards</text>
+<rect x="891.0" y="212" width="85.5" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="933.8" y="232.1" font-size="12" text-anchor="middle" fill="#1f2937">Double speed,</text>
+<text x="933.8" y="246.6" font-size="12" text-anchor="middle" fill="#1f2937">twice</text>
+<rect x="976.5" y="212" width="85.5" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1019.2" y="239.3" font-size="12" text-anchor="middle" fill="#1f2937">Shuffled</text>
+<text x="162.0" y="274.0" font-size="12" text-anchor="start" fill="#5b6472">Left: shown for a loop of 1 bar. Longer loops have more positions, so noon is further back.  Right: reorders each bar; slices keep playing forwards.</text>
+<text x="16.0" y="326.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">SIZE</text>
+<text x="16.0" y="343.0" font-size="11" text-anchor="start" fill="#5b6472">How long a slice lasts,</text>
+<text x="16.0" y="357.0" font-size="11" text-anchor="start" fill="#5b6472">and its direction</text>
+<rect x="162.0" y="306" width="85.5" height="46" fill="#93c5fd" stroke="#ffffff" stroke-width="1.5"/>
+<text x="204.8" y="319.8" font-size="10.5" text-anchor="middle" fill="#1f2937">Turns round,</text>
+<text x="204.8" y="332.8" font-size="10.5" text-anchor="middle" fill="#1f2937">rings under</text>
+<text x="204.8" y="345.8" font-size="10.5" text-anchor="middle" fill="#1f2937">next hits</text>
+<rect x="247.5" y="306" width="42.8" height="46" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="268.9" y="319.8" font-size="10.5" text-anchor="middle" fill="#1f2937">until</text>
+<text x="268.9" y="332.8" font-size="10.5" text-anchor="middle" fill="#1f2937">next</text>
+<text x="268.9" y="345.8" font-size="10.5" text-anchor="middle" fill="#1f2937">hit</text>
+<rect x="290.2" y="306" width="299.2" height="46" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="439.9" y="333.3" font-size="12" text-anchor="middle" fill="#1f2937">REVERSED:  longer  ←  shorter</text>
+<rect x="589.5" y="306" width="45.0" height="46" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="333.3" font-size="12" text-anchor="middle" fill="#1f2937">pluck</text>
+<rect x="634.5" y="306" width="299.2" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="784.1" y="333.3" font-size="12" text-anchor="middle" fill="#1f2937">FORWARDS:  shorter  →  longer</text>
+<rect x="933.7" y="306" width="42.8" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="955.1" y="319.8" font-size="10.5" text-anchor="middle" fill="#1f2937">until</text>
+<text x="955.1" y="332.8" font-size="10.5" text-anchor="middle" fill="#1f2937">next</text>
+<text x="955.1" y="345.8" font-size="10.5" text-anchor="middle" fill="#1f2937">hit</text>
+<rect x="976.5" y="306" width="85.5" height="46" fill="#fdba74" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1019.2" y="319.8" font-size="10.5" text-anchor="middle" fill="#1f2937">Turns round,</text>
+<text x="1019.2" y="332.8" font-size="10.5" text-anchor="middle" fill="#1f2937">rings under</text>
+<text x="1019.2" y="345.8" font-size="10.5" text-anchor="middle" fill="#1f2937">next hits</text>
+<text x="162.0" y="368.0" font-size="12" text-anchor="start" fill="#5b6472">Relative to the time until the next hit, so it works the same at any DENSITY. At the ends, up to 3 slices are heard at once.</text>
+<text x="16.0" y="420.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">SHAPE</text>
+<text x="16.0" y="437.0" font-size="11" text-anchor="start" fill="#5b6472">How the filter moves</text>
+<text x="16.0" y="451.0" font-size="11" text-anchor="start" fill="#5b6472">during each slice</text>
+<rect x="162" y="400" width="900" height="58" fill="#f3f4f6"/>
+<polygon points="168.0,454 168.0,408.0 207.0,408.0 246.0,408.0 246.0,454" fill="#a7f3d0"/>
+<polyline points="168.0,408.0 207.0,408.0 246.0,408.0" fill="none" stroke="#047857" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="207.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937">Untouched</text>
+<polygon points="258.0,454 258.0,408.0 297.0,417.8 336.0,427.5 336.0,454" fill="#d1fae5"/>
+<polyline points="258.0,408.0 297.0,417.8 336.0,427.5" fill="none" stroke="#6ee7b7" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="297.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937"></text>
+<polygon points="393.0,454 393.0,408.0 432.0,429.0 471.0,450.0 471.0,454" fill="#a7f3d0"/>
+<polyline points="393.0,408.0 432.0,429.0 471.0,450.0" fill="none" stroke="#047857" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="432.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937">Closes</text>
+<polygon points="573.0,454 573.0,429.0 612.0,418.5 651.0,450.0 651.0,454" fill="#d1fae5"/>
+<polyline points="573.0,429.0 612.0,418.5 651.0,450.0" fill="none" stroke="#6ee7b7" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="612.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937"></text>
+<polygon points="753.0,454 753.0,450.0 792.0,408.0 831.0,450.0 831.0,454" fill="#a7f3d0"/>
+<polyline points="753.0,450.0 792.0,408.0 831.0,450.0" fill="none" stroke="#047857" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="792.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937">Opens, then closes</text>
+<polygon points="888.0,454 888.0,450.0 927.0,418.5 966.0,429.0 966.0,454" fill="#d1fae5"/>
+<polyline points="888.0,450.0 927.0,418.5 966.0,429.0" fill="none" stroke="#6ee7b7" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="927.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937"></text>
+<polygon points="978.0,454 978.0,450.0 1017.0,429.0 1056.0,408.0 1056.0,454" fill="#a7f3d0"/>
+<polyline points="978.0,450.0 1017.0,429.0 1056.0,408.0" fill="none" stroke="#047857" stroke-width="2.5" stroke-linejoin="round"/>
+<text x="1017.0" y="473.0" font-size="12" text-anchor="middle" fill="#1f2937">Opens</text>
+<text x="162.0" y="490.0" font-size="12" text-anchor="start" fill="#5b6472">High: open, all frequencies. Low: closed, only below 200 Hz. Each drawing is one slice, from its start to its end.</text>
+<text x="16.0" y="538.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">PITCH</text>
+<text x="16.0" y="555.0" font-size="11" text-anchor="start" fill="#5b6472">Breaks</text>
+<rect x="162.0" y="518" width="71.2" height="46" fill="#93c5fd" stroke="#ffffff" stroke-width="1.5"/>
+<text x="197.6" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">last 1/16</text>
+<rect x="233.2" y="518" width="71.2" height="46" fill="#93c5fd" stroke="#ffffff" stroke-width="1.5"/>
+<text x="268.9" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">last 1/8</text>
+<rect x="304.5" y="518" width="71.2" height="46" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="340.1" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">last beat</text>
+<rect x="375.8" y="518" width="71.3" height="46" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="411.4" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">last</text>
+<text x="411.4" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">2 beats</text>
+<rect x="447.0" y="518" width="71.2" height="46" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="482.6" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">last bar</text>
+<rect x="518.2" y="518" width="71.2" height="46" fill="#dbeafe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="553.9" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">last</text>
+<text x="553.9" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">2 bars</text>
+<rect x="589.5" y="518" width="45.0" height="46" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">off</text>
+<rect x="634.5" y="518" width="106.9" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="687.9" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
+<text x="687.9" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat</text>
+<rect x="741.4" y="518" width="106.9" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="794.8" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
+<text x="794.8" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat + 1 bar</text>
+<rect x="848.2" y="518" width="106.9" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="901.7" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
+<text x="901.7" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat + 2 bars</text>
+<rect x="955.1" y="518" width="106.9" height="46" fill="#fdba74" stroke="#ffffff" stroke-width="1.5"/>
+<text x="1008.6" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck until</text>
+<text x="1008.6" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">turned back</text>
+<text x="162.0" y="580.0" font-size="12" text-anchor="start" fill="#5b6472">Left: only this end of the loop plays, over and over. Shown for a loop of 4 bars.  Right: catches the last beat of every 4 bars; in the last area, the next beat.</text>
+<text x="16.0" y="632.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">FEEDBACK</text>
+<text x="16.0" y="649.0" font-size="11" text-anchor="start" fill="#5b6472">Delay</text>
+<text x="16.0" y="663.0" font-size="11" text-anchor="start" fill="#5b6472"></text>
+<text x="16.0" y="670.0" font-size="11" text-anchor="start" fill="#5b6472">Recorded into the loop</text>
+<defs><linearGradient id="d"><stop offset="0" stop-color="#f3f4f6"/><stop offset=".3" stop-color="#ddd6fe"/><stop offset="1" stop-color="#a78bfa"/></linearGradient><linearGradient id="f"><stop offset="0" stop-color="#f3f4f6"/><stop offset=".3" stop-color="#f3f4f6"/><stop offset=".5" stop-color="#fbcfe8"/><stop offset="1" stop-color="#f472b6"/></linearGradient><linearGradient id="g"><stop offset="0" stop-color="#f3f4f6"/><stop offset="1" stop-color="#5eead4"/></linearGradient></defs>
+<rect x="162" y="612" width="900" height="28" fill="url(#d)"/>
+<text x="170.0" y="630.5" font-size="12" text-anchor="start" fill="#1f2937">Off</text>
+<text x="432.0" y="630.5" font-size="12" text-anchor="middle" fill="#1f2937">A few repeats</text>
+<text x="612.0" y="630.5" font-size="12" text-anchor="middle" fill="#1f2937">Clear tail</text>
+<text x="882.0" y="630.5" font-size="12" text-anchor="middle" fill="#1f2937">Long tail</text>
+<text x="1054.0" y="630.5" font-size="12" text-anchor="end" fill="#1f2937">Builds up slowly</text>
+<rect x="162" y="648" width="900" height="28" fill="url(#f)"/>
+<text x="170.0" y="666.5" font-size="12" text-anchor="start" fill="#1f2937">Off</text>
+<text x="432.0" y="666.5" font-size="12" text-anchor="middle" fill="#1f2937">Hardly any</text>
+<text x="612.0" y="666.5" font-size="12" text-anchor="middle" fill="#1f2937">About a third</text>
+<text x="882.0" y="666.5" font-size="12" text-anchor="middle" fill="#1f2937">Almost all</text>
+<text x="1054.0" y="666.5" font-size="12" text-anchor="end" fill="#1f2937">Builds up quickly</text>
+<text x="16.0" y="712.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">DRY/WET</text>
+<rect x="162" y="692" width="900" height="28" fill="url(#g)"/>
+<text x="170.0" y="710.5" font-size="12" text-anchor="start" fill="#1f2937">Only the input</text>
+<text x="612.0" y="710.5" font-size="12" text-anchor="middle" fill="#1f2937">Both</text>
+<text x="1054.0" y="710.5" font-size="12" text-anchor="end" fill="#1f2937">Only slices and delay</text>
+<text x="16.0" y="752.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">REVERB</text>
+<rect x="162" y="732" width="900" height="28" fill="url(#g)"/>
+<text x="170.0" y="750.5" font-size="12" text-anchor="start" fill="#1f2937">Off</text>
+<text x="1054.0" y="750.5" font-size="12" text-anchor="end" fill="#1f2937">Loudest and longest</text>
+<text x="16.0" y="804.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">Small knobs</text>
+<text x="16.0" y="820.0" font-size="11" text-anchor="start" fill="#5b6472">CV patched</text>
+<text x="16.0" y="852.0" font-size="11" text-anchor="start" fill="#5b6472">Nothing patched</text>
+<rect x="162.0" y="802" width="436.5" height="28" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="380.2" y="820.3" font-size="12" text-anchor="middle" fill="#1f2937">More random on each hit as the CV rises  ←  more</text>
+<rect x="598.5" y="802" width="27.0" height="28" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="820.0" font-size="11" text-anchor="middle" fill="#1f2937">off</text>
+<rect x="625.5" y="802" width="436.5" height="28" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="843.8" y="820.3" font-size="12" text-anchor="middle" fill="#1f2937">more  →  The CV moves the large knob</text>
+<rect x="162.0" y="834" width="436.5" height="28" fill="#bfdbfe" stroke="#ffffff" stroke-width="1.5"/>
+<text x="380.2" y="852.3" font-size="12" text-anchor="middle" fill="#1f2937">Slow drift, a new target each bar  ←  more</text>
+<rect x="598.5" y="834" width="27.0" height="28" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
+<text x="612.0" y="852.0" font-size="11" text-anchor="middle" fill="#1f2937">off</text>
+<rect x="625.5" y="834" width="436.5" height="28" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="843.8" y="852.3" font-size="12" text-anchor="middle" fill="#1f2937">more  →  A new random value on each hit</text>
+<text x="162.0" y="878.0" font-size="12" text-anchor="start" fill="#5b6472">One each for TIME, SIZE, SHAPE and PITCH.</text></svg>
