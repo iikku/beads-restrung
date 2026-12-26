@@ -42,6 +42,7 @@
 #include "beads/dsp/processor.h"
 #include "beads/factory_test.h"
 #include "beads/gain_control.h"
+#include "beads/load_meter.h"
 #include "beads/normalization_detector.h"
 #include "beads/settings.h"
 #include "beads/ui.h"
@@ -71,6 +72,10 @@ Processor processor;
 SeedInput seed_input;
 Settings settings;
 Ui ui;
+
+#ifdef LOAD_METER
+volatile load_meter::State load_meter::state;
+#endif  // LOAD_METER
 
 volatile bool ready = false;
 
@@ -217,6 +222,9 @@ void Process(
     const Codec::Frame* in,
     Codec::Frame* out,
     size_t size) {
+#ifdef LOAD_METER
+  load_meter::Callback load_meter_callback;
+#endif  // LOAD_METER
 #ifdef DWT_CALIBRATION
   dwt_calibration::Callback calibration_callback;
 #endif  // DWT_CALIBRATION
@@ -414,6 +422,9 @@ void Init() {
   seed_input.Init();
   codec.Init();
 
+#ifdef LOAD_METER
+  load_meter::Init();
+#endif  // LOAD_METER
 #ifdef DWT_CALIBRATION
   dwt_calibration::Init();
 #endif  // DWT_CALIBRATION

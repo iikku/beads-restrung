@@ -30,6 +30,8 @@
 
 #include "beads/ui.h"
 
+#include "beads/load_meter.h"
+
 #include <algorithm>
 
 #include "stmlib/system/system_clock.h"
@@ -275,6 +277,20 @@ void Ui::UpdateLeds() {
         } else {
           leds_.set(Led(LED_ASSIGN_1 + state.assignable_cv_destination), 128);
         }
+#ifdef LOAD_METER
+        // From left to right: above 50%, 70% and 85%. Red: a missed deadline.
+        if (!time_pot_.editing_hidden_parameter()) {
+          const uint32_t load = load_meter::percentage();
+          leds_.set(LED_ASSIGN_1, load >= 50 ? 255 : 0);
+          leds_.set(LED_ASSIGN_2, load >= 70 ? 255 : 0);
+          leds_.set(LED_ASSIGN_3, load >= 85 ? 255 : 0);
+          Leds::Color color;
+          color.r = load_meter::missed() ? 255 : 0;
+          color.g = load_meter::missed() ? 0 : 64;
+          color.b = 0;
+          leds_.set_media(color);
+        }
+#endif  // LOAD_METER
       }
       break;
       
