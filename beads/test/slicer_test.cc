@@ -54,7 +54,7 @@ SliceParameters Neutral() {
   SliceParameters p;
   memset(&p, 0, sizeof(p));
   p.density = 0.148f;  // 1/16
-  p.size = 0.6f;
+  p.size = 0.76f;  // Each slice lasts until the next one.
   p.shape = -1.0f;
   p.loop = 16;
   return p;
@@ -368,7 +368,7 @@ void TestInfinite() {
     Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
     r.source = &Hits;
     r.p.density = 0.475f * 7.5f / 8.0f;
-    r.p.size = 1.0f;
+    r.p.size = 0.76f;
     r.Run(18.0);
     bool ok = true;
     for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
@@ -380,7 +380,8 @@ void TestInfinite() {
   for (int i = 0; i < 8; ++i) {
     Rig r(Processor::MEDIA_DIGITAL, false, i & 1 ? 90.0 : 170.0);
     r.source = &Sine;
-    r.p.size = i & 2 ? -1.0f : 1.0f;
+    // With hits, as long as possible without a tail.
+    r.p.size = (i & 2 ? -1.0f : 1.0f) * (i & 4 ? 0.76f : 1.0f);
     r.p.density = i & 4 ? 0.475f * 7.5f / 8.0f : 0.5f;
     r.Run(8.0);
     for (int frozen = 0; frozen < 2; ++frozen) {
@@ -395,6 +396,117 @@ void TestInfinite() {
       printf("Infinite %d, frozen %d: lowest peak in 20ms %.3f\n", i, frozen,
           lowest);
       CHECK(lowest > 0.2f);
+    }
+  }
+}
+
+// White noise, the same at each run.
+float Noise(long t, const Rig&) {
+  uint32_t h = uint32_t(t) * 0x9e3779b1;
+  h ^= h >> 15;
+  h *= 0x2c1b3c6d;
+  h ^= h >> 12;
+  h *= 0x297a2d39;
+  h ^= h >> 15;
+  return 0.3f * (float(h >> 8) / 8388608.0f - 1.0f);
+}
+
+double Correlation(const Rig& a, const Rig& b, long from, double* level) {
+  double aa = 0.0;
+  double bb = 0.0;
+  double ab = 0.0;
+  for (long i = from; i < a.t; ++i) {
+    aa += a.out[i] * a.out[i];
+    bb += b.out[i] * b.out[i];
+    ab += a.out[i] * b.out[i];
+  }
+  *level = 10.0 * log10(bb / aa);
+  return ab / sqrt(aa * bb);
+}
+
+// SIZE is relative to the time until the next hit, then adds a tail.
+void TestSize() {
+  test_checker.Start("TestSize");
+  SliceSequencer s;
+  s.Init();
+  SliceParameters p = Neutral();
+  for (int rhythm = 0; rhythm < 19; ++rhythm) {
+    p.density = rhythm < 8
+        ? 0.475f * (float(rhythm) + 0.5f) / 8.0f
+        : 0.525f + 0.475f * (float(rhythm - 8) + 0.5f) / 11.0f;
+    // When each hit comes, and the next one.
+    vector<float> hits;
+    for (int i = 0; i < 128; ++i) {
+      s.StartStep(i % 64, 64, false, p);
+      for (int j = 0; j < s.num_events(); ++j) {
+        if (s.event(j).type == SLICE_EVENT_HIT) {
+          hits.push_back(float(i) + s.event(j).time);
+        }
+      }
+    }
+    vector<float> previous(hits.size(), 0.0f);
+    for (int i = 0; i <= 100; ++i) {
+      p.size = 0.01f * float(i) * (i & 1 ? -1.0f : 1.0f);
+      const float amount = fabsf(p.size);
+      size_t hit = 0;
+      for (int step = 0; step < 64; ++step) {
+        s.StartStep(step, 64, false, p);
+        for (int j = 0; j < s.num_events(); ++j) {
+          const SliceEvent& e = s.event(j);
+          if (e.type != SLICE_EVENT_HIT) continue;
+          const float available = hits[hit + 1] - hits[hit];
+          CHECK(e.duration >= 0.1249f && e.duration <= available + 0.001f);
+          // Never shorter when turned up.
+          const float length = e.duration + e.tail;
+          CHECK(length >= previous[hit] - 0.001f);
+          previous[hit] = length;
+          if (amount <= 0.05f) CHECK(fabsf(e.duration - 0.125f) < 0.001f);
+          if (amount < 0.7f && available > 0.2f) {
+            CHECK(e.duration < 0.99f * available);
+          }
+          if (amount > 0.72f) CHECK(fabsf(e.duration - available) < 0.001f);
+          if (amount < 0.8f) CHECK(e.tail == 0.0f);
+          if (amount > 0.83f) CHECK(e.tail > 0.0f);
+          if (i == 100) CHECK(fabsf(e.tail - 2.0f * available) < 0.001f);
+          CHECK(e.reverse == (p.size < -0.0f));
+          ++hit;
+        }
+      }
+    }
+  }
+
+  // The tails are heard in all settings, and do not make it louder.
+  for (int media = 1; media < 4; ++media) {
+    for (int i = 0; i < 12; ++i) {
+      const float densities[] = { 0.148f, 0.267f, 0.75f };
+      const float orders[] = { 0.0f, -1.0f, 0.5f };
+      Rig* r[2];
+      double level;
+      for (int k = 0; k < 2; ++k) {
+        r[k] = new Rig(media, false, 120.0);
+        r[k]->source = &Noise;
+        r[k]->p.density = densities[i % 3];
+        r[k]->p.order = orders[i / 3 % 3];
+        r[k]->p.size = (k ? 1.0f : 0.76f) * (i & 1 ? -1.0f : 1.0f);
+        for (int j = 0; j < 120; ++j) {
+          r[k]->Run(0.1);
+          int active = 0;
+          for (int v = 0; v < 8; ++v) {
+            const Slicer::Voice& voice = processor.slicer_.voice_[v];
+            active += voice.active && (voice.ringing ||
+                voice.gain_increment >= 0.0f);
+          }
+          CHECK(active <= (k ? 3 : 1));
+        }
+      }
+      const double same = Correlation(
+          *r[0], *r[1], long(6 * r[0]->rate()), &level);
+      printf("Tails, quality %d, %d: correlation %.2f, level %+.1f dB\n",
+          media, i, same, level);
+      CHECK(same < 0.9 && same > 0.5);
+      CHECK(fabs(level) < 1.5);
+      delete r[0];
+      delete r[1];
     }
   }
 }
@@ -440,7 +552,7 @@ void TestShape() {
       Rig r(media, false, 120.0);
       r.source = &LowAndHigh;
       r.p.density = 0.267f;  // Each beat.
-      r.p.size = 0.99f * 0.94f;  // Longer than that.
+      r.p.size = 0.76f;  // As long as that.
       r.p.shape = 0.2f * float(i) - 1.0f;
       r.Run(9.0);
       const long beat = r.pulses[64] + long(r.rate() * 0.0045);
@@ -490,7 +602,7 @@ void TestShape() {
     r.source = &LowAndHigh;
     r.p.density = 0.267f;
     // One step, then two.
-    r.p.size = 0.05f + 0.95f * 0.94f * (3.0f + i) / 7.0f;
+    r.p.size = 0.05f + 0.95f * 0.7f * (3.0f + i) / 5.0f;
     r.p.shape = 1.0f;
     r.Run(9.0);
     const long beat = r.pulses[64] + 216;
@@ -528,7 +640,7 @@ void TestNoClicks() {
       r.source = &Sine;
       Random::Seed(media * 2 + mono + 1);
       r.Run(3.0);
-      for (int i = 0; i < 400; ++i) {
+      for (int i = 0; i < 1500; ++i) {
         float* values[] = { &r.p.density, &r.p.order, &r.p.size, &r.p.shape,
             &r.p.breaks };
         for (int j = 0; j < 5; ++j) {
@@ -945,7 +1057,7 @@ void TestStuck() {
       r.source = &Hits;
       r.p.loop = 256;
       r.p.density = i == 1 ? 0.5f : 0.148f;
-      r.p.size = i ? 1.0f : 0.6f;
+      r.p.size = i == 1 ? 1.0f : 0.76f;
       r.Run(32.0 + 0.125 * 4 - 0.02);
       r.p.breaks = 1.0f;
       r.Run(20.0);
@@ -1117,9 +1229,9 @@ void TestWindow() {
   }
 
   // As heard: the same recording again and again, renewed with each loop. With
-  // hits on each step, long overlapping hits, endless ones, and the plain loop.
+  // hits on each step, longer ones, and the plain loop.
   const float densities[] = { 0.148f, 0.148f, 0.267f, 0.5f };
-  const float sizes[] = { 0.6f, 0.93f, 1.0f, 1.0f };
+  const float sizes[] = { 0.76f, 0.8f, 0.76f, 1.0f };
   for (int i = 0; i < 4; ++i) {
     for (int setting = 0; setting < 4; ++setting) {
       const int window = 8 >> setting;
@@ -1172,6 +1284,7 @@ void TestRhythms() {
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
+  p.size = 0.3f;  // Hits only: longer ones are prolonged by other events.
   // In two bars.
   const int divisions[] = { 128, 64, 32, 16, 8, 4, 2, 1 };
   for (int i = 0; i < 8; ++i) {
@@ -1354,6 +1467,7 @@ int main() {
   TestOffsetFreezeAndDivisions();
   TestStopAndRestart();
   TestInfinite();
+  TestSize();
   TestShape();
   TestNoClicks();
   TestFeedbackIsBounded();

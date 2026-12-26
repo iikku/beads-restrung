@@ -43,9 +43,9 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 
 | Control | Counter-clockwise | Noon | Clockwise |
 |---|---|---|---|
-| DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is infinite | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
+| DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is at either end | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME (ORDER) | More and more recent, by whole beats, down to one beat ago | As recorded, one loop ago | Reorders each bar: five areas, from mild to wild |
-| SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
+| SIZE | Longer, reversed; from about 8 o'clock, rings under the next hits | 1/8 of a sixteenth | Longer; lasts until the next hit at about half past 3, then rings under the next hits |
 | SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
 | PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer |
 
@@ -86,7 +86,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 - **The recording is paused while stuck,** as with FREEZE, so that the beat isn't replaced. It starts again for the end, back in time with the clock. Steps which are missing from the recording are replaced by the same ones of another bar or beat for one loop.
 - It replaces the hits and plays without gaps, whatever SIZE is.
 - Pieces never repeat faster than 35 times per second, which would sound like a note.
-- Both sides also work on the plain loop (DENSITY at noon, SIZE infinite).
+- Both sides also work on the plain loop (DENSITY at noon, SIZE at either end).
 
 ### Shape
 
@@ -100,7 +100,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | Fully clockwise | Dark | Half closed | Open |
 
 - **The original sound is fully counter-clockwise,** not at noon. Dark is 200 Hz.
-- The whole movement fits in the slice: its length is set by SIZE, or by the next hit if that comes first.
+- The whole movement fits in the slice, as set by SIZE. The filter stays where it ended while the slice rings under the next hits.
 - It only removes frequencies, and doesn't change the length of the slices.
 - It has no effect on the plain loop, which has no hits.
 
@@ -143,8 +143,12 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 
 ### Everything else
 
-- **Infinite SIZE:** what is played goes on through the loop until the next hit. With DENSITY at noon, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
-- **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
+- **SIZE** is relative to the time until the next hit, on each side of noon:
+  1. From noon: short plucks, always 1/8 of a sixteenth, then longer and longer.
+  2. From about half past 3 to 4 o'clock (half past 8 to 8 o'clock when reversed): each slice lasts exactly until the next hit, which cuts it off.
+  3. Beyond: when the next hit comes, the slice turns back and fades out under it, for up to twice the time between two hits. Forward slices ring backwards, reversed ones ring forwards. At most 3 slices are heard at the same time, a bit lower so that they are not louder together.
+- The tails are shorter when the loop fills almost all of the memory, or close to the end of a frozen recording.
+- **Plain loop:** with DENSITY at noon and SIZE fully left or right, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
 - **SEED button:** with a clock patched, a press changes the variations when stuck and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.

@@ -40,8 +40,19 @@ using namespace stmlib;
 
 const float kDeadZone = 0.05f;
 
-// The duration is infinite beyond this point of either side of SIZE.
+// Without hits, the loop plays beyond this point of either side of SIZE.
 const float kInfiniteSize = 0.94f;
+
+// From here, slices last until the next hit. Further on, they go on under the
+// next ones.
+const float kFullSize = 0.7f;
+const float kOverlapSize = 0.8f;
+
+// Near noon, in steps.
+const float kShortestSlice = 0.125f;
+
+// The longest tail, compared with the time between two hits.
+const float kLongestTail = 2.0f;
 
 // First step on the left.
 const char* const kPatterns[] = {
@@ -82,8 +93,8 @@ const char* const kStuckBeats[] = { "1...", "1.1.", "1...", "1111" };
 const char* const kStuckEnds[] = { "1124", "1.24", "2224", "1244" };
 const float kReversedEnds = 0.25f;
 
-// The longest sweep of the filter, in steps.
-const int kMaxSweep = 16;
+// The longest time between two hits, in steps.
+const int kMaxGap = 32;
 
 // The part of a bipolar parameter beyond its dead zone, from 0 to 1.
 inline float Amount(float x) {
@@ -320,6 +331,7 @@ void SliceSequencer::RepeatStuckBeat(int step, int loop, float shape) {
     e->slice = (stuck_slice_ + (stuck_reverse_ ? steps - 1 : 0)) % loop;
     e->start = 0.0f;
     e->duration = float(steps) / float(repeats);
+    e->tail = 0.0f;
     e->shape = shape;
     e->sweep = e->duration;
     e->infinite = false;
@@ -409,6 +421,7 @@ void SliceSequencer::Continue() {
   e->slice = held_slice_;
   e->start = held_position_;
   e->duration = 1.0f;
+  e->tail = 0.0f;  // The one of the hit.
   e->shape = -1.0f;
   e->sweep = 0.0f;
   e->infinite = true;
@@ -439,8 +452,9 @@ void SliceSequencer::StartStep(
   float size = p.size;
   if (hits || looping || !ChangesOnEachHit(p.size_modulation)) {
     size = ModulateBipolar(size, p.size_modulation, lfo_[1], hits > 0);
-    const float amount = Amount(size);
-    infinite_ = amount > (infinite_ ? kInfiniteSize - 0.02f : kInfiniteSize);
+    // What lasts until the next hit follows the clock, however long it is.
+    const float limit = looping ? kInfiniteSize : kFullSize;
+    infinite_ = Amount(size) > (infinite_ ? limit - 0.02f : limit);
   }
   held_ = held_ && infinite_ && !restarted;
   held_position_ += 1.0f;
@@ -492,19 +506,28 @@ void SliceSequencer::StartStep(
     slice = window_start_ + slice % window_;
   }
 
-  // For how long: from 1/8 of a step around noon, to a bar.
-  const float duration = SemitonesToRatio(
-      12.0f * (7.0f * min(Amount(size) / kInfiniteSize, 1.0f) - 3.0f));
-
   // How long until the next hit.
   int gap = 1;
-  while (gap < kMaxSweep && !CountHits((long_step + gap) % kMaxLoopSteps)) {
+  while (gap < kMaxGap && !CountHits((long_step + gap) % kMaxLoopSteps)) {
     ++gap;
   }
+
+  const float amount = Amount(size);
+  const float overlap = min(max(
+      (amount - kOverlapSize) / (kInfiniteSize - kOverlapSize), 0.0f), 1.0f);
 
   const float interval = 1.0f / float(hits);
   for (int i = 0; i < hits; ++i) {
     const float available = interval + (i == hits - 1 ? float(gap - 1) : 0.0f);
+    // In octaves, from the shortest slice to all the time available.
+    int octaves = 0;
+    while (kShortestSlice * float(1 << octaves) < available) {
+      ++octaves;
+    }
+    const float missing = max(1.0f - amount / kFullSize, 0.0f);
+    const float duration = max(
+        available * SemitonesToRatio(-12.0f * float(octaves) * missing),
+        kShortestSlice);
     SliceEvent* e = &event_[num_events_++];
     e->type = SLICE_EVENT_HIT;
     e->time = float(i) * interval;
@@ -512,8 +535,9 @@ void SliceSequencer::StartStep(
     // Hits on 1/32 and 1/64 play the slice in order.
     e->start = float(i) * interval;
     e->duration = duration;
+    e->tail = kLongestTail * overlap * available;
     e->shape = shape;
-    e->sweep = infinite_ ? available : min(duration, available);
+    e->sweep = duration;
     e->infinite = infinite_;
     e->reverse = reverse;
   }

@@ -78,6 +78,7 @@ class Slicer {
     next_event_ = 0;
     gate_ = 0;
     current_ = 0;
+    seam_ = INT64_MIN / 4;
     std::fill(&slice_[0], &slice_[kMaxLoopSteps], Slice());
     std::fill(&voice_[0], &voice_[NUM_VOICES], Voice());
   }
@@ -120,6 +121,9 @@ class Slicer {
       // The step during which FREEZE changes is incomplete.
       recording_ = false;
       frozen_ = frozen;
+      if (!frozen) {
+        seam_ = written_ - 1;
+      }
     }
     const bool was_running = clock_.running();
     if (clock_.Tick(external_clock, pulse, tap)) {
@@ -177,14 +181,18 @@ class Slicer {
   };
 
   struct Voice {
-    Voice() : active(false), infinite(false), position(0), direction(1), duration(0), gain(0.0f),
+    Voice() : active(false), infinite(false), ringing(false), position(0),
+        direction(1), duration(0), tail(0), level(1.0f), gain(0.0f),
         gain_increment(0.0f), next_slice(-1),
         next_steps(0.0f), next_duration(0) { }
     bool active;
     bool infinite;
+    bool ringing;  // Fading out slowly, under the next hits.
     int64_t position;
     int direction;
     int duration;  // In samples, until the fade-out.
+    int tail;  // In samples: a longer fade-out. 0 if there is none.
+    float level;
     float gain;
     float gain_increment;
     Filter filter;
@@ -246,7 +254,9 @@ class Slicer {
       slice_[recording_step_].end = position;
       recorded_steps_ = std::min(recorded_steps_ + 1, 2 * kStepsPerBeat);
     }
-    recording_ = !frozen_;
+    // The recording may have started again just before the step, inside the slice
+    // or where it fades out when it is played in reverse.
+    recording_ = !frozen_ && seam_ < position - 3 * fade_;
     period_[1] = period_[0];
     period_[0] = clock_.period();
     recording_step_ = clock_.step();
@@ -297,6 +307,54 @@ class Slicer {
     }
   }
 
+  // Turns back, and fades out under the next hits. The same audio is never heard
+  // twice at the same time, even when slices are played in their original order.
+  inline void Ring(Voice* v) {
+    if (!v->active || v->ringing) {
+      return;
+    }
+    const int64_t delay = written_ - v->position;
+    int64_t room = capacity_;
+    if (v->direction > 0) {
+      // Going back, the end of the recording comes closer twice as fast.
+      room = capacity_ - 3 * fade_ - delay;
+      if (!frozen_) {
+        room /= 2;
+      }
+    } else if (frozen_) {
+      room = delay - fade_;
+    }
+    const int tail = int(std::min(int64_t(v->tail), room));
+    if (tail <= fade_ || v->gain_increment < 0.0f) {
+      FadeOut(v, fade_);
+      return;
+    }
+    v->ringing = true;
+    v->direction = -v->direction;
+    v->gain_increment = 0.0f;
+    FadeOut(v, tail);
+  }
+
+  // Before a new hit: at most 3 slices at the same time.
+  inline void RingAll() {
+    int ringing = 0;
+    Voice* quietest = NULL;
+    for (int i = 0; i < NUM_VOICES; ++i) {
+      Voice* v = &voice_[i];
+      Ring(v);
+      if (v->active && v->ringing) {
+        ++ringing;
+        if (!quietest || v->gain < quietest->gain) {
+          quietest = v;
+        }
+      }
+    }
+    if (ringing > 2) {
+      quietest->ringing = false;
+      FadeOut(quietest, fade_);
+    }
+  }
+
   inline void StartEvent(const SliceEvent& e) {
     if (!Find(e.slice)) {
       return;
@@ -322,7 +380,12 @@ class Slicer {
         e.infinite);
     if (e.type == SLICE_EVENT_CONTINUATION) {
       v.filter = voice_[current_].filter;
+      v.tail = voice_[current_].tail;
+      v.level = voice_[current_].level;
     } else {
+      v.tail = int(e.tail * clock_.period());
+      // Tails add up to 2 dB on average.
+      v.level = 1.0f - 0.22f * std::min(0.5f * e.tail / e.duration, 1.0f);
       StartFilter(&v.filter, e.shape, e.sweep * clock_.period());
     }
 
@@ -341,7 +404,13 @@ class Slicer {
         return;
       }
     }
-    Release(fade_);
+    if (e.type == SLICE_EVENT_CONTINUATION) {
+      FadeOut(&voice_[current_], fade_);
+    } else if (v.tail) {
+      RingAll();
+    } else {
+      Release(fade_);
+    }
     StartVoice(v);
   }
 
@@ -483,16 +552,23 @@ class Slicer {
   inline void RenderVoice(
       const DelayLineType* delay_line, int index, FloatFrame* out) {
     Voice* v = &voice_[index];
-    if (v->duration) {
+    const bool fading_out = v->gain_increment < 0.0f;
+    if (fading_out && v->direction > 0 &&
+        written_ - v->position < 2 * fade_) {
+      // Frozen, and close to the end of the recording.
+      FadeOut(v, fade_);
+    } else if ((v->duration || fading_out) &&
+        written_ - v->position > int64_t(capacity_ - 2 * fade_)) {
+      // About to be overwritten.
+      FadeOut(v, fade_);
+    } else if (v->duration) {
       --v->duration;
-      if (written_ - v->position > int64_t(capacity_ - 2 * fade_)) {
-        // About to be overwritten.
-        FadeOut(v, fade_);
-      }
     } else if (v->gain_increment >= 0.0f) {
       const Voice ended = *v;
-      FadeOut(v, fade_);
-      if (ended.next_slice >= 0 && Find(ended.next_slice)) {
+      if (ended.next_slice < 0 || !Find(ended.next_slice)) {
+        Ring(v);
+      } else {
+        FadeOut(v, fade_);
         Voice next = PlanVoice(
             ended.next_slice,
             0.0f,
@@ -501,6 +577,8 @@ class Slicer {
             ended.direction < 0,
             ended.infinite);
         next.filter = ended.filter;
+        next.tail = ended.tail;
+        next.level = ended.level;
         StartVoice(next);
       }
     }
@@ -524,7 +602,7 @@ class Slicer {
       if (v->filter.active) {
         ProcessFilter(&v->filter, &s);
       }
-      s *= v->gain;
+      s *= v->gain * v->level;
       *out += s;
     }
     if (v->direction > 0) {
@@ -545,6 +623,7 @@ class Slicer {
 
   int64_t written_;
   bool frozen_;
+  int64_t seam_;  // Where the recording started again, last time.
   bool recording_;
   int recording_step_;
   int64_t recording_start_;
