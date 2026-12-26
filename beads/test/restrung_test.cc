@@ -384,7 +384,7 @@ void TestGainGesture() {
   test_down[SWITCH_MEDIA] = false;
   m.Run(500);
   // Neither the quality, the length of the loop nor FEEDBACK changed.
-  CHECK(settings.state().media == 3 && slice_parameters.loop == 64);
+  CHECK(settings.state().media == 3 && slice_parameters.loop == 256);
   CHECK(ui.mix_parameter(Ui::MIX_PARAMETER_FEEDBACK) == feedback);
   const int gain = settings.state().gain;
   const float output = m.output();
@@ -399,11 +399,11 @@ void TestGainGesture() {
   // Turning TIME alone leaves it.
   test_down[SWITCH_MEDIA] = true;
   m.Run(100);
-  PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 65535;
+  PotsAdc::values_[POTS_ADC_CHANNEL_TIME] = 0;
   m.Run(300);
   test_down[SWITCH_MEDIA] = false;
   m.Run(300);
-  CHECK(settings.state().gain == gain && slice_parameters.loop == 256);
+  CHECK(settings.state().gain == gain && slice_parameters.loop == 4);
   // Kept by a change of quality, and at power-up.
   m.Press(SWITCH_MEDIA, 50);
   CHECK(settings.state().media == 2 && settings.state().gain == gain);
@@ -426,15 +426,15 @@ void TestClockAndControls() {
   const SliceClock& clock = processor.slicer_.clock();
   CHECK(clock.running() && fabsf(clock.period() - 6000.0f) < 1.0f);
   CHECK(fabsf(slice_parameters.size - (2.0f * 40000 / 65536 - 1.0f)) < 0.01f);
-  CHECK(fabsf(slice_parameters.repeats) < 0.01f);
-  CHECK(slice_parameters.repeats_modulation.attenuverter == 0.0f);
-  CHECK(slice_parameters.loop == 64);
+  CHECK(fabsf(slice_parameters.breaks) < 0.01f);
+  CHECK(slice_parameters.breaks_modulation.attenuverter == 0.0f);
+  CHECK(slice_parameters.loop == 256);
   PotsAdc::values_[POTS_ADC_CHANNEL_PITCH] = 65535;
   PotsAdc::values_[POTS_ADC_CHANNEL_PITCH_AMOUNT] = 65535;
   PotsAdc::values_[POTS_ADC_CHANNEL_TIME_AMOUNT] = 0;
   m.Run(100);
-  CHECK(slice_parameters.repeats > 0.99f);
-  CHECK(slice_parameters.repeats_modulation.attenuverter > 0.95f);
+  CHECK(slice_parameters.breaks > 0.99f);
+  CHECK(slice_parameters.breaks_modulation.attenuverter > 0.95f);
   CHECK(slice_parameters.order_modulation.attenuverter < -0.95f);
   CHECK(!slice_parameters.order_modulation.has_cv);
 

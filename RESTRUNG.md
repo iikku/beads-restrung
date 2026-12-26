@@ -2,7 +2,7 @@
 
 Clocked slicer firmware for Mutable Instruments Beads, based on beads-tuneup. It records the input continuously, cuts it into sixteenths, and plays the slices back in time with a clock. Audio always plays at its original speed.
 
-The timing was checked on a module with the first version, under a light load. The delay, filter, fills, repeats, reordering, modulation and long loops have only been tested on a desktop computer.
+The timing was checked on a module with the first version, under a light load. The delay, filter, breaks, reordering, modulation and long loops have only been tested on a desktop computer.
 
 ## Clock
 
@@ -13,9 +13,9 @@ The timing was checked on a module with the first version, under a light load. T
 
 ## Loop length
 
-Hold **[A]** (quality) and turn **TIME**: 1/4, 1/2, 1, 2, 4, 8 or 16 bars. The three small LEDs show the setting while you turn: each one is dim, then bright, so 1 bar is one bright LED and 4 bars are two. It starts at 4 bars at every power-up; it isn't saved.
+The loop is as long as the memory allows, at the current tempo and quality: 1, 2, 4, 8 or 16 bars, or less than a bar at slow tempos. [A] (quality) is therefore also the choice of the loop length.
 
-The loop is shortened to what fits in the memory. At 120 BPM, that is at most:
+At 120 BPM:
 
 | Quality | Stereo | One input |
 |---|---|---|
@@ -24,7 +24,20 @@ The loop is shortened to what fits in the memory. At 120 BPM, that is at most:
 | Vintage | 2 bars | 4 bars |
 | Digital (best) | 1 bar | 2 bars |
 
-Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter setting repeats the end of the recording, and a longer one brings the rest back. Until a long loop has been recorded, the missing bars are filled with the ones already there.
+Faster tempos fit more bars. In stereo, from about:
+
+| Quality | 2 bars | 4 bars | 8 bars |
+|---|---|---|---|
+| Dirty tape | 32 BPM | 62 BPM | 122 BPM |
+| Clean tape | 48 BPM | 93 BPM | 183 BPM |
+| Vintage | 64 BPM | 124 BPM | 244 BPM |
+| Digital (best) | 128 BPM | 248 BPM | |
+
+With one input, half these tempos are enough.
+
+To use a shorter loop, hold **[A]** and turn **TIME**: at most 1/4, 1/2, 1, 2, 4, 8 or 16 bars. The three small LEDs show the setting while you turn: each one is dim, then bright, so 1 bar is one bright LED and 4 bars are two. It isn't saved: the longest loop comes back at power-up.
+
+While frozen, a shorter setting repeats the end of the recording, and a longer one brings the rest back. Until a long loop has been recorded, the missing parts are filled with the ones already there.
 
 ## Controls
 
@@ -33,8 +46,8 @@ Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter settin
 | DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is infinite | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME (ORDER) | Shifts back by whole beats, further and further | As recorded | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; infinite at the end | 1/8 of a sixteenth | Longer, up to a bar; infinite at the end |
-| SHAPE | Each hit starts bright and gets darker | Untouched | Each hit starts dark and gets brighter |
-| PITCH (REPEATS) | Fills: the end of phrases gets stuck, more and more often | Off | Hits are repeated: some, then all, then spread to the left and right |
+| SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
+| PITCH (BREAKS) | Gets stuck on a beat, for longer and longer | Off | Falls apart: more and more hits are missing |
 
 ### Order
 
@@ -49,24 +62,34 @@ Digital in stereo fits 2 bars from about 128 BPM. While frozen, a shorter settin
 - **Small TIME knob and CV:** they move by single steps from there, through the whole loop. With the small knob fully clockwise, a CV of about 5 V covers the loop once, then starts again.
 - Everything also works on the plain loop and while frozen.
 
-### Repeats
+### Breaks
 
-- **Left of noon:** at the end of a phrase, one place is repeated, usually in shorter and shorter pieces. There are four areas:
-  1. the last beat of every 4 bars
-  2. the last beat of every 2 bars
-  3. the last beat of every bar
-  4. the last half of every bar
-- About a quarter of the fills play backwards. They replace the hits and play without gaps, whatever SIZE is.
-- **Right of noon:** the first half of the travel repeats more and more hits, 2 to 4 times each. The next quarter goes up to 4 times for all of them, and the last quarter spreads them to the left and right.
-- Fills and repeats are part of the pattern: repeats come back in each bar, and fills every 16 bars. The SEED button deals new ones.
-- They divide the step evenly, and never go faster than 35 times per second, which would sound like a note. That is 4 per sixteenth up to about 131 BPM, 3 up to 175, then 2.
-- They also work on the plain loop (DENSITY at noon, SIZE infinite).
+- **Left of noon:** the last beat of every 4 bars gets stuck: it is caught and repeated, in time. There are four areas:
+  1. during that beat only
+  2. during the next bar too
+  3. during the next 2 bars too
+  4. at once, on the next beat, until the knob is turned back
+- The caught beat is played whole, in halves or in quarters. The last beat of each bar is a variation in shorter pieces, sometimes backwards. The SEED button deals new ones.
+- **The recording is paused while stuck,** as with FREEZE, so that the beat isn't replaced. It starts again for the end, back in time with the clock. Steps which are missing from the recording are replaced by the same ones of another bar or beat for one loop.
+- It replaces the hits and plays without gaps, whatever SIZE is.
+- Pieces never repeat faster than 35 times per second, which would sound like a note.
+- **Right of noon:** hits are missing. First those on odd sixteenths, then those between beats, then those on beats. Fully clockwise, only the first one of each bar remains. A missing hit is silent: it stops the previous one. The holes come back on the same steps in each bar, and the SEED button moves them.
+- Both sides also work on the plain loop (DENSITY at noon, SIZE infinite).
 
 ### Shape
 
-- A low-pass filter moves during each hit: it closes on the left of noon, and opens on the right. The further from noon, the darker the dark end is, down to 200 Hz.
-- It follows the length of the hit, or the time until the next one if that comes first. Each repeat has its own movement.
-- It only removes frequencies, and doesn't change the length of the hits.
+- A low-pass filter moves during each slice, as printed on the panel. Between the positions, it goes from one movement to the next:
+
+| Position | Beginning | Middle | End |
+|---|---|---|---|
+| Fully counter-clockwise | Open | Open | Open |
+| 10 o'clock | Open | Half closed | Dark |
+| 2 o'clock | Dark | Open | Dark |
+| Fully clockwise | Dark | Half closed | Open |
+
+- **The original sound is fully counter-clockwise,** not at noon. Dark is 200 Hz.
+- The whole movement fits in the slice: its length is set by SIZE, or by the next hit if that comes first.
+- It only removes frequencies, and doesn't change the length of the slices.
 - It has no effect on the plain loop, which has no hits.
 
 ### Feedback
@@ -109,9 +132,8 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 ### Everything else
 
 - **Infinite SIZE:** what is played goes on through the loop until the next hit. With DENSITY at noon, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
-- **Stereo spread** (PITCH): the first repeat stays in the centre, the others alternate between left and right. Fully clockwise, a quarter of the level stays on the other side. Patch both outputs to hear it.
 - **SIZE** at about 72% of its travel plays exactly one sixteenth. A new hit always cuts off the previous one.
-- **SEED button:** with a clock patched, a press changes the fills, the repeats and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
+- **SEED button:** with a clock patched, a press changes the variations when stuck, the holes and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
 - **Input gain:** hold **[A]** and turn **FEEDBACK**, from 0 dB (fully left) to +32 dB. It is always set by hand, never automatically, and it is saved. The quality LED goes from green to red while you turn. The knob sets the gain directly, so it jumps to the position of the knob when you start turning. When too loud, the tapes saturate, and the other two qualities clip.

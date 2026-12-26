@@ -43,13 +43,6 @@ const float kDeadZone = 0.05f;
 // The duration is infinite beyond this point of either side of SIZE.
 const float kInfiniteSize = 0.94f;
 
-// Repeats: the part of the knob which adds them to more and more hits. Then,
-// there are more of them, and they leak to the left and right.
-const float kAllRepeated = 0.5f;
-const float kLeakStart = 0.75f;
-const int kMaxRepeats = 4;
-const float kMaxLeak = 0.75f;
-
 // First step on the left.
 const char* const kPatterns[] = {
   "x....x....x.....",  // Euclidean 3
@@ -69,25 +62,26 @@ enum RandomPurpose {
   RANDOM_MUTATION,
   RANDOM_SLICE,
   RANDOM_SHUFFLE,
-  RANDOM_REPEATS,
-  RANDOM_NUM_REPEATS,
-  RANDOM_FILL
+  RANDOM_DROP,
+  RANDOM_STUCK
 };
 
 // The proportion of steps which play another slice after a mutation.
 const float kMutationAmount = 0.25f;
 
-// Fills: how often, and how long they are, in steps.
-const int kNumFillSettings = 4;
-const int kPhrases[] = { 64, 32, 16, 16 };
-const int kFillLengths[] = { 4, 4, 4, 8 };
+// It gets stuck on the last beat of every 4 bars, for this number of steps, until
+// the end of a bar. The last setting is immediate, and has no end.
+const int kNumStuckSettings = 4;
+const int kStuckLengths[] = { 4, 20, 36 };
+const int kStepsPerPhrase = 4 * kStepsPerBar;
+const int kStuckForever = 1 << 30;
 
-// How many times the same place is played from its beginning in each step. The
-// last one goes on during the dots.
-const int kNumFills = 4;
-const char* const kFillStarts[] = { "1.1.", "1111", "1...", "1.11" };
-const char* const kFillEnds[] = { "1124", "1.24", "2224", "1244" };
-const float kReversedFills = 0.25f;
+// How many times the beat is played from its beginning in each step. The last
+// one goes on during the dots. There is a variation at the end of each bar.
+const int kNumStuckPatterns = 4;
+const char* const kStuckBeats[] = { "1...", "1.1.", "1...", "1111" };
+const char* const kStuckEnds[] = { "1124", "1.24", "2224", "1244" };
+const float kReversedEnds = 0.25f;
 
 // The longest sweep of the filter, in steps.
 const int kMaxSweep = 16;
@@ -173,12 +167,15 @@ void SliceSequencer::Init() {
   held_type_ = SLICE_EVENT_HIT;
   held_slice_ = 0;
   held_position_ = 0.0f;
-  max_repeats_ = kMaxRepeats;
-  fill_length_ = 0;
-  fill_position_ = 0;
-  fill_random_ = 0;
-  fill_slice_ = 0;
-  fill_reverse_ = false;
+  max_repeats_ = 4;
+  recorded_ = false;
+  recording_paused_ = false;
+  stuck_ = false;
+  stuck_slice_ = 0;
+  stuck_steps_left_ = 0;
+  stuck_random_ = 0;
+  stuck_pattern_ = kStuckBeats[0];
+  stuck_reverse_ = false;
   num_events_ = 0;
   for (int i = 0; i < 4; ++i) {
     lfo_[i].Init();
@@ -244,79 +241,106 @@ int SliceSequencer::CountHits(int long_step) const {
   return kPatterns[rhythm_ - RHYTHM_FIRST_PATTERN][step] == 'x' ? 1 : 0;
 }
 
-// How many times to play a hit. Turning the knob repeats more and more hits, by
-// a number which depends on the step, then all of them as often as possible.
-int SliceSequencer::CountRepeats(int step, int hits, float amount) const {
-  const int most = min(max_repeats_, kMaxRepeats) / max(hits, 1);
-  if (most < 2 || amount <= kAllRepeated * Random(step, RANDOM_REPEATS)) {
-    return 1;
+// Whether the hits of this step are missing: first those on odd steps, then
+// between beats, then on beats. The first one of the bar always remains.
+bool SliceSequencer::Dropped(int step, float amount) const {
+  float first = 0.0f;
+  float range = 0.35f;
+  if (step == 0) {
+    return false;
+  } else if (step == kStepsPerBar / 2) {
+    first = 0.8f;
+    range = 0.15f;
+  } else if (step % kStepsPerBeat == 0) {
+    first = 0.6f;
+    range = 0.2f;
+  } else if (step % 2 == 0) {
+    first = 0.3f;
   }
-  int repeats = 2 + int(
-      Random(step, RANDOM_NUM_REPEATS) * float(kMaxRepeats - 1));
-  if (amount > kAllRepeated) {
-    const float x = (amount - kAllRepeated) / (kLeakStart - kAllRepeated);
-    repeats = max(repeats, x < 0.5f ? 3 : kMaxRepeats);
-  }
-  return min(repeats, most);
+  return amount > first + range * Random(step, RANDOM_DROP);
 }
 
-// Called on the beat. Fills are part of the 16 bars: they come back the same,
-// until the pattern mutates.
-void SliceSequencer::SelectFill(
+void SliceSequencer::Rest() {
+  num_events_ = 1;
+  SliceEvent* e = &event_[0];
+  e->type = SLICE_EVENT_REST;
+  e->time = 0.0f;
+  e->slice = 0;
+  e->start = 0.0f;
+  e->duration = 0.0f;
+  e->shape = -1.0f;
+  e->sweep = 0.0f;
+  e->infinite = false;
+  e->reverse = false;
+}
+
+// Called on the beat.
+void SliceSequencer::SelectStuckBeat(
     int long_step, int slice, bool reverse, float amount) {
-  const bool filling = fill_length_ != 0;
-  fill_length_ = 0;
-  if (amount >= 0.0f || Amount(amount) == 0.0f) {
+  const bool was_stuck = stuck_;
+  stuck_ = false;
+  if (!recorded_ || amount >= 0.0f || Amount(amount) == 0.0f) {
     return;
   }
   const int setting = min(
-      int(Amount(amount) * float(kNumFillSettings)), kNumFillSettings - 1);
-  const int length = kFillLengths[setting];
-  const int phrase = kPhrases[setting];
-  const int position = long_step % phrase - (phrase - length);
-  if (position < 0) {
-    return;
+      int(Amount(amount) * float(kNumStuckSettings)), kNumStuckSettings - 1);
+  stuck_steps_left_ = kStuckForever;
+  if (setting < kNumStuckSettings - 1) {
+    stuck_steps_left_ = kStuckLengths[setting] - \
+        (long_step + kStepsPerBeat) % kStepsPerPhrase;
+    if (stuck_steps_left_ <= 0) {
+      return;
+    }
   }
-  fill_length_ = length;
-  fill_position_ = position;
-  if (position == 0 || !filling) {
-    fill_random_ = Hash(
-        long_step, generation_[long_step % kStepsPerBar], RANDOM_FILL);
-    fill_slice_ = slice;
-    fill_reverse_ = reverse != (HashToFloat(fill_random_) < kReversedFills);
+  stuck_ = true;
+  if (!was_stuck) {
+    stuck_slice_ = slice;
+    stuck_random_ = Hash(long_step, 0, RANDOM_STUCK);
+  }
+
+  const int beat = long_step / kStepsPerBeat;
+  const uint32_t h = Hash(beat, generation_[0] + stuck_random_, RANDOM_STUCK);
+  const bool end_of_bar = beat % (kStepsPerBar / kStepsPerBeat) == \
+      kStepsPerBar / kStepsPerBeat - 1;
+  stuck_reverse_ = reverse;
+  if (end_of_bar && (was_stuck || stuck_steps_left_ <= kStepsPerBeat)) {
+    stuck_pattern_ = kStuckEnds[(h >> 4) % kNumStuckPatterns];
+    stuck_reverse_ = reverse != (HashToFloat(h) < kReversedEnds);
+  } else if (!was_stuck) {
+    stuck_pattern_ = kStuckBeats[0];
+  } else {
+    const uint32_t g = Hash(0, generation_[0] + stuck_random_, RANDOM_STUCK);
+    stuck_pattern_ = kStuckBeats[(g >> 4) % kNumStuckPatterns];
   }
 }
 
-// One step of a fill.
-void SliceSequencer::Fill(float shape) {
-  const int i = fill_position_ % kStepsPerBeat;
-  const bool end = fill_length_ - fill_position_ <= kStepsPerBeat;
-  const int index = (fill_random_ >> 4) % kNumFills;
-  const char* fill = end ? kFillEnds[index] : kFillStarts[index];
-  ++fill_position_;
-  if (fill[i] == '.') {
+void SliceSequencer::RepeatStuckBeat(int step, int loop, float shape) {
+  recording_paused_ = stuck_steps_left_ > 1;
+  --stuck_steps_left_;
+  const int i = step % kStepsPerBeat;
+  if (stuck_pattern_[i] == '.') {
     return;
   }
-  int repeats = fill[i] - '0';
+  int repeats = stuck_pattern_[i] - '0';
   while (repeats > max_repeats_) {
     repeats >>= 1;
   }
-  float duration = 1.0f / float(repeats);
-  for (int j = i + 1; j < kStepsPerBeat && fill[j] == '.'; ++j) {
-    duration += 1.0f;
+  int steps = 1;
+  while (i + steps < kStepsPerBeat && stuck_pattern_[i + steps] == '.') {
+    ++steps;
   }
   for (int j = 0; j < repeats; ++j) {
     SliceEvent* e = &event_[num_events_++];
     e->type = SLICE_EVENT_HIT;
     e->time = float(j) / float(repeats);
-    e->slice = fill_slice_;
+    // Reversed pieces start from their last step.
+    e->slice = (stuck_slice_ + (stuck_reverse_ ? steps - 1 : 0)) % loop;
     e->start = 0.0f;
-    e->duration = duration;
-    e->pan = 0.0f;
+    e->duration = float(steps) / float(repeats);
     e->shape = shape;
-    e->sweep = duration;
+    e->sweep = e->duration;
     e->infinite = false;
-    e->reverse = fill_reverse_;
+    e->reverse = stuck_reverse_;
   }
 }
 
@@ -403,8 +427,7 @@ void SliceSequencer::Continue(int loop) {
   e->slice = held_slice_;
   e->start = held_position_;
   e->duration = 1.0f;
-  e->pan = 0.0f;
-  e->shape = 0.0f;
+  e->shape = -1.0f;
   e->sweep = 0.0f;
   e->infinite = true;
   e->reverse = held_reverse_;
@@ -439,8 +462,8 @@ void SliceSequencer::StartStep(
   }
   held_ = held_ && infinite_ && !restarted;
   held_position_ += 1.0f;
-  const float repeats_value = ModulateBipolar(
-      p.repeats, p.repeats_modulation, lfo_[3], true);
+  const float breaks = ModulateBipolar(
+      p.breaks, p.breaks_modulation, lfo_[3], true);
 
   bool reverse = size < 0.0f;
   int slice = long_step % loop;
@@ -450,49 +473,47 @@ void SliceSequencer::StartStep(
   slice = (Reorder(slice, loop, p.order) +
       ModulateSteps(p.order_modulation, lfo_[0], loop)) % loop;
 
-  // Fills replace all hits, but there are none when nothing plays.
-  if (restarted) {
-    fill_length_ = 0;
+  // Being stuck replaces all hits, but not silence.
+  const bool audible = !looping || infinite_;
+  recording_paused_ = false;
+  if (restarted || !audible) {
+    stuck_ = false;
   }
-  if (step % kStepsPerBeat == 0 || restarted) {
-    SelectFill(long_step, slice, reverse, repeats_value);
+  if (audible && (step % kStepsPerBeat == 0 || restarted)) {
+    SelectStuckBeat(long_step, slice, reverse, breaks);
   }
-  const float shape = looping ? 0.0f : ModulateBipolar(
-      p.shape, p.shape_modulation, lfo_[2], hits > 0 || fill_length_ > 0);
-  if (fill_length_ && (!looping || infinite_)) {
+  const float shape = looping ? -1.0f : ModulateBipolar(
+      p.shape, p.shape_modulation, lfo_[2], hits > 0 || stuck_);
+  if (stuck_) {
     // What was held goes on afterwards.
-    Fill(shape);
+    RepeatStuckBeat(step, loop, shape);
     return;
   }
 
-  const float amount = repeats_value > 0.0f ? Amount(repeats_value) : 0.0f;
-  int repeats = CountRepeats(step, hits, amount);
+  const bool dropped = breaks > 0.0f && Dropped(step, Amount(breaks));
   if (!hits) {
-    if (!infinite_ || !looping) {
+    if (!looping || !infinite_) {
       if (held_) {
         Continue(loop);
       }
-      return;
+    } else if (Loop(long_step, loop, slice, reverse) && dropped) {
+      // The loop comes back on the next step.
+      Rest();
     }
-    if (!Loop(long_step, loop, slice, reverse) || repeats == 1) {
-      return;
-    }
-    // Replace this step of the loop, which comes back on the next one.
-    num_events_ = 0;
-    hits = 1;
-  } else if (generation_[step] &&
-      Random(step, RANDOM_MUTATION) < kMutationAmount) {
+    return;
+  } else if (dropped) {
+    held_ = false;
+    Rest();
+    return;
+  }
+  if (generation_[step] && Random(step, RANDOM_MUTATION) < kMutationAmount) {
     slice += int(Random(step, RANDOM_SLICE) * float(loop));
     slice %= loop;
   }
-  const float interval = 1.0f / float(hits * repeats);
 
   // For how long: from 1/8 of a step around noon, to a bar.
-  const float duration = looping ? interval : SemitonesToRatio(
+  const float duration = SemitonesToRatio(
       12.0f * (7.0f * min(Amount(size) / kInfiniteSize, 1.0f) - 3.0f));
-  const bool infinite = infinite_ && !looping;
-  const float leak = kMaxLeak * \
-      max((amount - kLeakStart) / (1.0f - kLeakStart), 0.0f);
 
   // How long until the next hit.
   int gap = 1;
@@ -500,28 +521,22 @@ void SliceSequencer::StartStep(
     ++gap;
   }
 
+  const float interval = 1.0f / float(hits);
   for (int i = 0; i < hits; ++i) {
-    for (int j = 0; j < repeats && num_events_ < MAX_EVENTS; ++j) {
-      const bool last = i == hits - 1 && j == repeats - 1;
-      const float available = interval + (last ? float(gap - 1) : 0.0f);
-      SliceEvent* e = &event_[num_events_++];
-      e->type = SLICE_EVENT_HIT;
-      e->time = float(i * repeats + j) * interval;
-      e->slice = slice;
-      // Hits on 1/32 and 1/64 play the slice in order. Repeats start from the
-      // same place.
-      e->start = float(i) / float(hits);
-      e->duration = duration;
-      e->pan = j == 0 ? 0.0f : (j & 1 ? -leak : leak);
-      e->shape = shape;
-      e->sweep = infinite ? available : min(duration, available);
-      e->infinite = infinite;
-      e->reverse = reverse;
-    }
+    const float available = interval + (i == hits - 1 ? float(gap - 1) : 0.0f);
+    SliceEvent* e = &event_[num_events_++];
+    e->type = SLICE_EVENT_HIT;
+    e->time = float(i) * interval;
+    e->slice = slice;
+    // Hits on 1/32 and 1/64 play the slice in order.
+    e->start = float(i) * interval;
+    e->duration = duration;
+    e->shape = shape;
+    e->sweep = infinite_ ? available : min(duration, available);
+    e->infinite = infinite_;
+    e->reverse = reverse;
   }
-  if (!looping) {
-    Hold();
-  }
+  Hold();
 }
 
 // If the last event is infinite, prolong it during the next steps.

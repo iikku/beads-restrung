@@ -54,18 +54,19 @@ struct SliceModulation {
   bool has_cv;
 };
 
-// All bipolar parameters are between -1 and 1, and do nothing around 0.
+// All bipolar parameters are between -1 and 1, and do nothing around 0, but for
+// the shape, which does nothing at -1.
 struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
   float order;  // Negative: shifts by beats. Positive: reorders the bar.
   float size;  // Duration, reversed when negative. Infinite at both ends.
-  float shape;  // Each hit gets darker when negative, brighter when positive.
-  // Negative: fills at the end of phrases. Positive: hits are repeated.
-  float repeats;
+  float shape;  // Of the movement of the filter: see SliceEvent.
+  // Negative: gets stuck on a beat. Positive: hits are missing.
+  float breaks;
   SliceModulation order_modulation;  // Moves by steps, up to one loop.
   SliceModulation size_modulation;
   SliceModulation shape_modulation;
-  SliceModulation repeats_modulation;
+  SliceModulation breaks_modulation;
   int loop;  // The longest loop allowed, in steps: a power of two.
 };
 
@@ -74,7 +75,9 @@ enum SliceEventType {
   // The previous hit goes on during this step.
   SLICE_EVENT_CONTINUATION,
   // There are no hits: the loop goes on during this step.
-  SLICE_EVENT_LOOP
+  SLICE_EVENT_LOOP,
+  // Nothing plays any more.
+  SLICE_EVENT_REST
 };
 
 struct SliceEvent {
@@ -85,9 +88,8 @@ struct SliceEvent {
   // an infinite duration.
   float start;
   float duration;  // In steps.
-  float pan;  // -1 to 1. What one side loses leaks to the other.
-  // The filter closes when negative, and opens when positive, in this number of
-  // steps.
+  // The filter stays open at -1. Then: closes, opens and closes, and opens at 1,
+  // during this number of steps.
   float shape;
   float sweep;
   bool infinite;  // Until the next step, which may prolong it.
@@ -137,6 +139,13 @@ class SliceSequencer {
   void Init();
   void StartStep(int step, int loop, bool restarted, const SliceParameters& p);
 
+  // Whether there is something to get stuck on.
+  inline void set_recorded(bool recorded) { recorded_ = recorded; }
+
+  // While stuck, what is repeated must not be recorded over. The recording
+  // starts again one step early, for the next slice to be complete.
+  inline bool recording_paused() const { return recording_paused_; }
+
   // In seconds. Limits the rate of the repeats, which would sound like a note.
   inline void set_step_duration(float duration) {
     max_repeats_ = std::max(int(duration * 35.0f), 1);
@@ -180,9 +189,10 @@ class SliceSequencer {
   void SelectRhythm(float density);
   int CountHits(int long_step) const;
   float Random(int step, int purpose) const;
-  int CountRepeats(int step, int hits, float amount) const;
-  void SelectFill(int long_step, int slice, bool reverse, float amount);
-  void Fill(float shape);
+  bool Dropped(int step, float amount) const;
+  void Rest();
+  void SelectStuckBeat(int long_step, int slice, bool reverse, float amount);
+  void RepeatStuckBeat(int step, int loop, float shape);
   int Reorder(int step, int loop, float order) const;
   int Shuffle(int step, int size) const;
   bool Loop(int long_step, int loop, int slice, bool reverse);
@@ -204,12 +214,15 @@ class SliceSequencer {
 
   int max_repeats_;  // Per step.
 
-  // The end of a phrase, during which the same place is repeated.
-  int fill_length_;  // In steps, 0 when there is none.
-  int fill_position_;
-  uint32_t fill_random_;
-  int fill_slice_;
-  bool fill_reverse_;
+  // The beat which is repeated.
+  bool recorded_;
+  bool recording_paused_;
+  bool stuck_;
+  int stuck_slice_;
+  int stuck_steps_left_;
+  uint32_t stuck_random_;
+  const char* stuck_pattern_;
+  bool stuck_reverse_;
 
   int num_events_;
   SliceEvent event_[MAX_EVENTS];

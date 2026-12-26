@@ -94,7 +94,8 @@ void Ui::Init(
     assignable_cv_pot_[i].Init(1.0f, 0.0f);
   }
   time_pot_.Init(1.0f, 0.0f);
-  loop_index_ = 4;  // 4 bars.
+  // 16 bars, or rather the longest loop which fits at this tempo and quality.
+  loop_index_ = kNumLoops - 1;
 }
 
 void Ui::ShowStorageStatus() {

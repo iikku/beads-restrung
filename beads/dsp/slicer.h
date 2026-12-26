@@ -46,8 +46,8 @@
 namespace beads {
 
 // Steps which have not been recorded yet are replaced by the same ones of a
-// previous bar.
-const int kMinFallbackLoop = kStepsPerBar;
+// previous bar, or beat.
+const int kMinFallbackLoop = kStepsPerBeat;
 
 class Slicer {
  public:
@@ -72,6 +72,7 @@ class Slicer {
     recording_ = false;
     recording_step_ = 0;
     recording_start_ = 0;
+    recorded_steps_ = 0;
     longest_loop_ = 1;
     loop_ = 1;
     next_event_ = 0;
@@ -89,6 +90,11 @@ class Slicer {
   // Duration of a step in seconds. The average of two, for swung clocks.
   inline float step_duration() const {
     return 0.5f * (period_[0] + period_[1]) / sample_rate_;
+  }
+
+  // The recording must not go on.
+  inline bool recording_paused() const {
+    return clock_.running() && sequencer_.recording_paused();
   }
 
   // On during the first step of each beat.
@@ -152,24 +158,27 @@ class Slicer {
     int64_t end;
   };
 
-  // Two one-pole low-pass filters in a row. The cutoff frequency goes from one
-  // value to another, one of them letting everything through.
+  // Two one-pole low-pass filters in a row. The cutoff frequency moves twice, for
+  // the same time.
   struct Filter {
-    Filter() : active(false), sweep(0), coefficient(1.0f), ratio(1.0f),
-        target(1.0f) {
+    Filter() : active(false), sweep(0), last(false), duration(0),
+        coefficient(1.0f) {
+      ratio[0] = ratio[1] = target[0] = target[1] = 1.0f;
       state[0].l = state[0].r = state[1].l = state[1].r = 0.0f;
     }
     bool active;
-    int sweep;  // Samples left.
+    int sweep;  // Samples left in this movement.
+    bool last;
+    int duration;
     float coefficient;
-    float ratio;
-    float target;
+    float ratio[2];
+    float target[2];
     FloatFrame state[2];
   };
 
   struct Voice {
     Voice() : active(false), infinite(false), position(0), direction(1), duration(0), gain(0.0f),
-        gain_increment(0.0f), leak_l(0.0f), leak_r(0.0f), next_slice(-1),
+        gain_increment(0.0f), next_slice(-1),
         next_steps(0.0f), next_duration(0) { }
     bool active;
     bool infinite;
@@ -178,9 +187,6 @@ class Slicer {
     int duration;  // In samples, until the fade-out.
     float gain;
     float gain_increment;
-    // The part of each side which is moved to the other one.
-    float leak_l;
-    float leak_r;
     Filter filter;
     // What to play when the end of the recording has been reached.
     int next_slice;
@@ -238,6 +244,7 @@ class Slicer {
     if (recording_ && !clock_.restarted()) {
       slice_[recording_step_].start = recording_start_;
       slice_[recording_step_].end = position;
+      recorded_steps_ = std::min(recorded_steps_ + 1, 2 * kStepsPerBeat);
     }
     recording_ = !frozen_;
     period_[1] = period_[0];
@@ -253,6 +260,7 @@ class Slicer {
     // While frozen, a shorter loop plays the end of the recording.
     loop_ = std::min(longest_loop_, std::max(p.loop, 1));
     sequencer_.set_step_duration(step_duration());
+    sequencer_.set_recorded(recorded_steps_ == 2 * kStepsPerBeat);
     sequencer_.StartStep(clock_.step(), loop_, clock_.restarted(), p);
     next_event_ = 0;
   }
@@ -271,6 +279,7 @@ class Slicer {
       slice_[i].start = written_ - pre_roll_ - int64_t(longest_loop_ - i) * length;
       slice_[i].end = slice_[i].start + length;
     }
+    recorded_steps_ = 2 * kStepsPerBeat;
   }
 
   inline void Release(int duration) {
@@ -289,6 +298,10 @@ class Slicer {
   }
 
   inline void StartEvent(const SliceEvent& e) {
+    if (e.type == SLICE_EVENT_REST) {
+      Release(fade_);
+      return;
+    }
     if (!Find(e.slice)) {
       return;
     }
@@ -310,11 +323,10 @@ class Slicer {
         e.infinite ? 1.0f : e.duration,
         e.infinite ? INT32_MAX : int(e.duration * clock_.period()),
         e.reverse,
-        e.infinite,
-        e.pan);
+        e.infinite);
     if (e.type == SLICE_EVENT_CONTINUATION) {
       v.filter = voice_[current_].filter;
-    } else if (e.shape != 0.0f) {
+    } else {
       StartFilter(&v.filter, e.shape, e.sweep * clock_.period());
     }
 
@@ -325,8 +337,7 @@ class Slicer {
       const int error = int(c->position - v.position) * v.direction;
       if (c->active && c->gain_increment >= 0.0f && c->infinite &&
           c->direction == v.direction && c->filter.active == v.filter.active &&
-          c->leak_l == v.leak_l && c->leak_r == v.leak_r && error <= fade_ / 2 &&
-          error >= -fade_ / 2) {
+          error <= fade_ / 2 && error >= -fade_ / 2) {
         c->duration = std::max(v.duration - error, 0);
         c->next_slice = v.next_slice;
         c->next_steps = v.next_steps;
@@ -338,39 +349,64 @@ class Slicer {
     StartVoice(v);
   }
 
-  // Around noon, the filter stays almost open.
+  // The shapes printed around the knob, and what is between them.
   inline void StartFilter(Filter* f, float shape, float duration) const {
-    const float amount = std::min(
-        std::max((fabsf(shape) - 0.05f) / 0.95f, 0.0f), 1.0f);
-    if (amount == 0.0f) {
+    // Fully counter-clockwise, 10 o'clock, 2 o'clock, fully clockwise.
+    const float position[] = { 0.02f, 0.3f, 0.7f, 1.0f };
+    // How dark at the beginning, in the middle, and at the end.
+    const float darkness[][3] = {
+      { 0.0f, 0.0f, 0.0f },
+      { 0.0f, 0.5f, 1.0f },
+      { 1.0f, 0.0f, 1.0f },
+      { 1.0f, 0.5f, 0.0f }
+    };
+    const float x = std::min(0.5f * shape + 0.5f, 1.0f);
+    if (x <= position[0]) {
       return;
     }
+    int i = 0;
+    while (i < 2 && x > position[i + 1]) {
+      ++i;
+    }
+    const float t = (x - position[i]) / (position[i + 1] - position[i]);
     // From fully open to 200 Hz, in semitones: 2 * pi * 200 / sample_rate.
     const float range = sample_rate_ > 40000.0f
         ? -63.06f : (sample_rate_ > 28000.0f ? -56.04f : -51.06f);
-    const float closed = stmlib::SemitonesToRatio(range * amount);
+    float pitch[3];
+    for (int j = 0; j < 3; ++j) {
+      pitch[j] = range * (darkness[i][j] + \
+          (darkness[i + 1][j] - darkness[i][j]) * t);
+    }
     f->active = true;
-    f->sweep = std::max(int(duration), 16);
-    f->coefficient = shape < 0.0f ? 1.0f : closed;
-    f->target = shape < 0.0f ? closed : 1.0f;
-    // The exponential of a small number.
-    const float x = (shape < 0.0f ? 1.0f : -1.0f) * range * amount * \
-        0.0577623f / float(f->sweep);
-    f->ratio = 1.0f + x + 0.5f * x * x;
+    f->duration = f->sweep = std::max(int(0.5f * duration), 16);
+    f->last = false;
+    f->coefficient = stmlib::SemitonesToRatio(pitch[0]);
+    for (int j = 0; j < 2; ++j) {
+      f->target[j] = pitch[j + 1] > -0.01f
+          ? 1.0f : stmlib::SemitonesToRatio(pitch[j + 1]);
+      // The exponential of a small number.
+      const float y = (pitch[j + 1] - pitch[j]) * 0.0577623f / \
+          float(f->duration);
+      f->ratio[j] = 1.0f + y + 0.5f * y * y;
+    }
   }
 
   static inline void ProcessFilter(Filter* f, FloatFrame* s) {
     if (f->sweep) {
-      f->coefficient *= f->ratio;
+      f->coefficient *= f->ratio[f->last];
       if (!--f->sweep) {
-        f->coefficient = f->target;
+        f->coefficient = f->target[f->last];
+        if (!f->last) {
+          f->last = true;
+          f->sweep = f->duration;
+        }
       }
     }
     const float c = std::min(f->coefficient, 1.0f);
     f->state[0] += (*s - f->state[0]) * c;
     f->state[1] += (f->state[0] - f->state[1]) * c;
     *s = f->state[1];
-    if (!f->sweep && f->target == 1.0f) {
+    if (!f->sweep && c == 1.0f) {
       f->active = false;
     }
   }
@@ -399,8 +435,7 @@ class Slicer {
       float steps,
       int duration,
       bool reverse,
-      bool infinite,
-      float pan) const {
+      bool infinite) const {
     Voice v;
     const Slice* s = Find(slice);
     const float length = float(s->end - s->start);
@@ -445,8 +480,6 @@ class Slicer {
     v.active = true;
     v.infinite = infinite;
     v.gain_increment = 1.0f / float(fade_);
-    v.leak_l = std::max(pan, 0.0f);
-    v.leak_r = std::max(-pan, 0.0f);
     return v;
   }
 
@@ -470,8 +503,7 @@ class Slicer {
             ended.next_steps,
             ended.next_duration,
             ended.direction < 0,
-            ended.infinite,
-            ended.leak_l - ended.leak_r);
+            ended.infinite);
         next.filter = ended.filter;
         StartVoice(next);
       }
@@ -497,11 +529,6 @@ class Slicer {
         ProcessFilter(&v->filter, &s);
       }
       s *= v->gain;
-      // The side which receives keeps its level when both sides are the same.
-      const float l = s.l;
-      const float r = s.r;
-      s.l = l * (1.0f - v->leak_l) + (r - l) * 0.5f * v->leak_r;
-      s.r = r * (1.0f - v->leak_r) + (l - r) * 0.5f * v->leak_l;
       *out += s;
     }
     if (v->direction > 0) {
@@ -525,6 +552,7 @@ class Slicer {
   bool recording_;
   int recording_step_;
   int64_t recording_start_;
+  int recorded_steps_;  // Stops counting after a few beats.
   int longest_loop_;  // What fits in the recording.
   int loop_;
   int next_event_;

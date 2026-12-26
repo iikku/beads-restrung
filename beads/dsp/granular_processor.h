@@ -296,9 +296,10 @@ class GranularProcessor {
 
       out->l = 0.0f;
       out->r = 0.0f;
-      delay_line->Write(s, *freeze);
+      const bool frozen = *freeze || slicer->recording_paused();
+      delay_line->Write(s, frozen);
       *gate = slicer->Render(
-          delay_line, parameters, *freeze, external_clock, *pulse, *tap, out);
+          delay_line, parameters, frozen, external_clock, *pulse, *tap, out);
       
       ONE_POLE(
           previous_sample_.l,
