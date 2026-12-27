@@ -1,182 +1,192 @@
 # Restrung
 
-Unofficial firmware which turns the Beads Eurorack module into a clocked slicer.
+**Restrung turns your Beads into a clocked slicer.** It listens to whatever you play into it, cuts it into sixteenth notes, and puts the pieces back together in time with your clock: reordered, reversed, repeated, stuttering or falling apart.
 
-Restrung records the input all the time, cuts it into sixteenth notes, and puts the slices back together in time with your clock: reordered, reversed, repeated or broken. Audio always plays at its original speed.
+Feed it a drum loop, a bass line or a whole song. It never changes the pitch or the speed, so what comes out still belongs to your track.
 
-- **Rhythms:** steady hits from every 2 bars to 1/64, or 11 patterns
-- **Order:** shifted by beats, swapped, backwards, at double speed or shuffled
-- **Slices:** forwards, reversed or endless, with a filter or a wavefolder that moves on each hit
-- **Breaks:** repeats a smaller and smaller part of the loop, gets stuck on a beat, or stutters, always on the clock
-- **Feedback:** a clocked delay with a decaying tail, then the loop recording itself
-- **Loops:** up to 16 bars, as far as they fit in the memory
-- **Modulation:** each small knob is an attenuator, a random source or a slow LFO
+- **New rhythms** from your own audio: steady hits, or 11 patterns
+- **Shuffled, swapped and backwards** beats
+- **Stutters and stuck beats,** always on the clock
+- **Short plucks, long tails,** and everything between them, forwards or in reverse
+- **A filter or a wavefolder** which moves on every hit
+- **A rolling delay** in time with the clock, which can build up into chaos
+- **A plain looper,** up to 16 bars, whenever you want one
 
-## Status
+It is free, unofficial firmware for the Mutable Instruments Beads Eurorack module. It replaces the original granular, delay and synth modes, and you can go back at any time.
 
-Experimental. It has been installed on one module. The processor load stayed below half there before slices could overlap; it has not been measured since. Most features have mainly been tested on a desktop computer. Install it at your own risk.
+## Download
 
-Restrung replaces the original granular, delay and synth modes.
+### [⬇ Download Restrung 21 (WAV, 19 MB)](firmware/restrung_21.wav?raw=true)
 
-## Getting started
+If your browser starts playing the file, save it instead. It is data, and sounds like loud noise.
 
-1. Patch a drum loop into **IN L**, and a clock with one pulse per sixteenth note into **SEED**. Without a clock, tap quarter notes on the SEED button.
-2. Turn FEEDBACK and REVERB fully left, and DRY/WET fully right.
-3. Set TIME, PITCH and the four small knobs to noon, and SHAPE fully left.
-4. Set SIZE to between 3 and quarter to 4, where each slice lasts until the next one.
-5. Turn DENSITY left of noon for steady hits, or right for patterns.
-6. Turn TIME either way to change the order of the slices, and PITCH to repeat the end of the loop (left) or to get stuck on a beat, then stutter (right). Press SEED for a new set, and hold it for a second to go back.
-7. Turn FEEDBACK up slowly: a delay tail comes first, then the loop starts to change.
+**To install it,** you play the file into the module, as with official updates. It takes about three and a half minutes.
 
-You will hear nothing while the first bar is being recorded.
+1. Connect the output of your computer or audio interface to **IN L**. Unplug everything else from Beads.
+2. Turn **TIME fully left**. It sets the input level during the update.
+3. Hold **FREEZE** while you turn on the power. FREEZE and SEED blink in turns: Beads is waiting.
+4. Turn off all other sounds on the computer, and play the file to the end. The lights stay on while it is being written.
+5. Beads restarts by itself. That's it.
 
-## Controls
+**If all the lights blink together,** the update has failed, but nothing is broken. Press FREEZE once, wait until FREEZE and SEED blink in turns again, and play the file with another volume. From an audio interface with modular levels, about half volume has worked well.
+
+**To go back,** install the original Beads firmware in the same way. Updates never touch the part of the module which receives them.
+
+> Restrung is experimental. So far, it has only been used on one module. Install it at your own risk.
+
+## What happens to the sound
+
+```mermaid
+flowchart LR
+    IN(["Your audio"]) ==> REC["Record<br/>the last bars"]
+    REC ==> CUT["Slice<br/>and rearrange"]
+    CUT ==> SHAPE["Filter<br/>and fold"]
+    SHAPE ==> DELAY["Delay"]
+    DELAY ==> MIX["Mix with<br/>the original"]
+    MIX ==> VERB["Reverb"]
+    VERB ==> OUT(["Out"])
+    SHAPE == "feedback" ==> REC
+    CLOCK(["Your clock"]) -.-> CUT
+
+    classDef audio fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
+    classDef jack fill:#bbf7d0,stroke:#15803d,color:#1f2937
+    class REC,CUT,SHAPE,DELAY,MIX,VERB audio
+    class IN,OUT,CLOCK jack
+```
+
+Restrung records all the time, so the slices keep up with what you play. Press **FREEZE** to hold on to what is there.
+
+## First steps
+
+1. Patch a drum loop into **IN L**, and a clock with one pulse per sixteenth note into **SEED**. No clock? Tap quarter notes on the SEED button.
+2. Turn **DRY/WET** fully right, and **FEEDBACK** and **REVERB** fully left.
+3. Set **TIME**, **PITCH** and the four small knobs to noon, and **SHAPE** fully left.
+4. Set **SIZE** to about half past 3, and **DENSITY** to half past 8. After the first bar, you hear your loop, almost as it was.
+5. Now turn one knob at a time:
+   - **DENSITY** right of noon, for a new rhythm
+   - **SIZE** down to the mark on the panel, for short plucks
+   - **TIME** right of noon, to change the order
+   - **PITCH** past 3 o'clock, for stutters
+   - **FEEDBACK** up to noon, with DENSITY at about 20 to 10, for the rolling delay
+6. Press **SEED** for another variation. Hold it for a second to go back to the first one.
+
+## The knobs
 
 ![Chart of what each knob does, by position from fully left to fully right](docs/restrung-knobs.svg)
 
-The same in words:
+### DENSITY: when slices play
 
-| Control | Left | Noon | Right |
-|---|---|---|---|
-| **DENSITY** | Steady hits, faster towards the end | Silent | Patterns, sparse to busy |
-| **TIME** | Closer and closer to now, down to one beat ago | One loop ago, order as recorded | Repeat, swap, backwards, double speed, shuffle |
-| **SIZE** | Longer, reversed, then ringing under the next hits | Medium; the short pluck is at the mark on the panel, at half past 10 | Longer, then ringing under the next hits |
-| **SHAPE** | Fully left: untouched; then slices lose their highs | Half filter, half wavefolder; mostly folds at 2 o'clock | Fully right: slices lose their lows |
-| **PITCH** | Only the last half of the loop, then a quarter, and so on | No breaks | Stuck on a beat, then stutters from 3 o'clock |
-| **FEEDBACK** | Off | Delay tail | Tail and loop build up |
-
-| Small knobs | Left | Right |
-|---|---|---|
-| **CV patched** | The CV sets the amount of randomness | Attenuates the CV |
-| **Nothing patched** | Slow random LFO | New random value on each hit |
-
-| Button | |
+| Position | What you hear |
 |---|---|
-| **FREEZE** | Keeps the recording |
-| **SEED** | Changes the pattern; hold to restore it. Without a clock: tap tempo |
-| **[A]** | Changes the audio quality, which clears the recording |
-| **Hold [A] and turn TIME** | A shorter loop than the longest which fits |
-| **Hold [A] and turn FEEDBACK** | Input gain, 0 to +32 dB |
+| Fully left | Very fast hits, 1/64 notes |
+| Towards noon | Slower and slower: 1/32, 1/16, 1/8, 1/4, 1/2, every bar, every 2 bars |
+| Noon | Silence, or the plain loop when SIZE is fully left or right |
+| Right of noon | 11 rhythms, from 3 hits per bar to a constant roll |
 
-With DENSITY at noon and SIZE fully left or right, Restrung is a plain looper.
+DENSITY also sets the time of the delay: the busier the rhythm, the shorter.
 
-**[RESTRUNG.md](RESTRUNG.md)** has all the details, including how long a loop fits at each quality.
+### TIME: which slices play
 
-## How it works
+| Position | What you hear |
+|---|---|
+| Fully left | What you played one beat ago |
+| Towards noon | Further and further back |
+| Noon | The loop in its own order |
+| Right of noon | Five ways to reorder each bar: half beats twice, beats swapped, backwards, double speed, shuffled |
 
-Thick arrows carry audio, dotted arrows carry control. Green: inputs and outputs. Yellow: knobs and buttons. Purple: decisions. Blue: audio.
+### SIZE: how long each slice lasts
 
-### Audio
+| Position | What you hear |
+|---|---|
+| The mark on the panel, at half past 10 | Short plucks |
+| Right of the mark | Longer and longer |
+| 3 o'clock to quarter to 4 | Each slice lasts exactly until the next one |
+| Further right | Slices turn around, and ring under the next ones |
+| Left of the mark | The same, but in reverse |
 
-```mermaid
-flowchart TB
-    IN(["IN L / IN R<br/>one input feeds both sides"]) ==> GAIN["Input gain<br/>the tapes saturate"]
-    GAIN ==> SUM(("+"))
-    SUM ==> LIMIT["Limiter<br/>and saturation, except in digital"]
-    LIMIT ==> REC[("Recording<br/>cut into sixteenths<br/>up to 16 bars")]
-    REC ==> SLICES["Slices<br/>short fades, folds and a filter on each hit<br/>up to 3 at once when they ring"]
-    SLICES ==> DELAY["Delay<br/>1 to 4 sixteenths, darker repeats"]
-    SLICES ==> FBL["Loop feedback<br/>a bit darker"]
-    FBL == "recorded again" ==> SUM
-    DELAY ==> WOBBLE["Tape wobble<br/>dirty tape only"]
-    WOBBLE == "wet" ==> MIX["Dry/wet mix"]
-    GAIN == "dry" ==> MIX
-    MIX ==> LIM1["Limiter"] ==> VERB["Reverb"] ==> LIM2["Limiter"] ==> OUT(["OUT L / OUT R"])
+### SHAPE: how each slice changes while it plays
 
-    AGAIN(["Hold [A] + FEEDBACK<br/>0 to +32 dB"]) -.-> GAIN
-    FREEZE(["FREEZE<br/>button or input"]) -. "stops" .-> REC
-    QUALITY(["[A]: quality"]) -. "resolution,<br/>longest loop" .-> REC
-    SEQ["Sequencer<br/>see below"] -. "what to play" .-> SLICES
-    SEQ -. "pauses<br/>while stuck" .-> REC
-    SEQ -. "time" .-> DELAY
-    FEEDBACK(["FEEDBACK"]) -. "first" .-> DELAY
-    FEEDBACK -. "then" .-> FBL
-    DRYWET(["DRY/WET"]) -.-> MIX
-    REVK(["REVERB"]) -.-> VERB
+| Position | What you hear |
+|---|---|
+| Fully left | The slice as it was recorded |
+| 10 o'clock | It gets darker, down to the bass |
+| 2 o'clock | Wavefolding: it gets harsh and metallic, then clean again |
+| Fully right | It gets thinner, and loses its bass |
 
-    classDef knob fill:#fde68a,stroke:#b45309,color:#1f2937
-    classDef audio fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-    classDef logic fill:#ddd6fe,stroke:#6d28d9,color:#1f2937
-    classDef jack fill:#bbf7d0,stroke:#15803d,color:#1f2937
-    class AGAIN,FREEZE,QUALITY,FEEDBACK,DRYWET,REVK knob
-    class GAIN,SUM,LIMIT,REC,SLICES,FBL,DELAY,WOBBLE,MIX,LIM1,VERB,LIM2 audio
-    class SEQ logic
-    class IN,OUT jack
-```
+Between these positions, you hear a bit of both. Folding is the only effect which adds new tones, above all on chords. The shapes printed around the knob don't apply. SHAPE has no effect on the plain loop.
 
-- **FEEDBACK drives two loops.** The delay repeats what has been played, without touching the recording. The loop feedback is recorded along with the input, and comes back when that part of the loop is played again.
-- **The wobble comes after both,** so it never builds up in the delay or in the recording.
-- **While frozen,** nothing is recorded, so only the delay of FEEDBACK works.
-- The assignable CV moves FEEDBACK, DRY/WET or REVERB.
+### PITCH: breaks
 
-### Control
+PITCH does not change the pitch.
 
-```mermaid
-flowchart TB
-    SEEDIN(["SEED input<br/>1 pulse per sixteenth"]) -.-> CLOCK["Clock<br/>120 BPM until told otherwise"]
-    SEEDB(["SEED button"]) -. "no cable in SEED:<br/>taps the tempo" .-> CLOCK
-    SEEDB -. "cable in SEED:<br/>new variation, or<br/>hold for the original" .-> WHICH
+| Position | What you hear |
+|---|---|
+| Fully left | Only the last sixteenth of the loop, over and over |
+| Towards noon | Longer parts: the last beat, the last bar, the last half |
+| Noon | No breaks |
+| Noon to 3 o'clock | The last beat of every 4 bars gets stuck: for a beat, then for longer and longer. Just before 3 o'clock, it stays stuck |
+| From 3 o'clock | Some hits stutter, by repeating evenly |
+| Fully right | Every hit stutters, faster and faster |
 
-    CLOCK -. "on each sixteenth" .-> STUCK{"Stuck<br/>on a beat?"}
-    PITCH(["PITCH"]) -. "noon to 3 o'clock" .-> STUCK
-    STUCK -. "yes" .-> CAUGHT["Repeat the caught beat<br/>pause the recording"]
-    STUCK -. "no" .-> HIT{"A hit on this<br/>sixteenth?"}
-    DENSITY(["DENSITY<br/>knob + CV"]) -. "rhythm" .-> HIT
-    HIT -. "no" .-> ON["Let the last slice go on<br/>until its end"]
-    HIT -. "yes" .-> WHICH["Choose the slice"]
-    PITCH -. "left of noon:<br/>only the end of the loop" .-> WHICH
-    TIME(["TIME"]) -. "position<br/>and order" .-> WHICH
-    WHICH -.-> LENGTH["Choose its length<br/>and direction"]
-    SIZE(["SIZE"]) -.-> LENGTH
-    PITCH -. "from 3 o'clock:<br/>stutters" .-> LENGTH
-    LENGTH -.-> FILTER["Choose how it folds<br/>and filters"]
-    SHAPE(["SHAPE"]) -.-> FILTER
-    FILTER -.-> PLAY["Slices<br/>see above"]
-    CAUGHT -.-> FILTER
+### FEEDBACK: delay, then build-up
 
-    classDef knob fill:#fde68a,stroke:#b45309,color:#1f2937
-    classDef audio fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-    classDef logic fill:#ddd6fe,stroke:#6d28d9,color:#1f2937
-    classDef jack fill:#bbf7d0,stroke:#15803d,color:#1f2937
-    class SEEDB,PITCH,DENSITY,TIME,SIZE,SHAPE knob
-    class CLOCK,STUCK,HIT,WHICH,LENGTH,FILTER,CAUGHT,ON logic
-    class PLAY audio
-    class SEEDIN jack
-```
+| Position | What you hear |
+|---|---|
+| Fully left | Nothing added |
+| 10 o'clock | A few repeats |
+| Noon | A clear delay, and the loop starts to change |
+| 3 o'clock | A long delay, and the loop records itself |
+| Fully right | Everything builds up |
 
-- **TIME, SIZE, SHAPE and PITCH** are first moved by their small knob: by the CV input, by a random value on each hit, or by a slow LFO.
-- **DENSITY** also sets the time between the repeats of the delay.
-- With DENSITY at noon there are no hits: either silence, or the plain loop when SIZE is fully left or right.
+### DRY/WET and REVERB
 
-## Installing
+They work as on the original. With DRY/WET fully left, you only hear your input.
 
-There are no ready-made firmware files here yet: you need to build one. It is installed by playing a WAV file into the module, as with official updates:
+### The four small knobs: movement
 
-1. Turn TIME fully left. It sets the input level during the update.
-2. Hold FREEZE while powering on.
-3. Play the WAV file into **IN L**, with all sound effects and notifications turned off on the computer.
-4. The module restarts by itself at the end. If all LEDs blink, the update has failed: go back to step 1, with another playback level.
+Each one moves the large knob above it: TIME, SIZE, SHAPE or PITCH. At noon, it does nothing.
 
-## Building
+| | Left | Right |
+|---|---|---|
+| **With a cable in its CV input** | The CV sets how random each hit is | The CV moves the knob |
+| **Without a cable** | A slow, smooth drift | A new random value on every hit |
 
-Get the submodules, then build with GCC for ARM 8-2019-q3. Other versions have not been tried with Restrung.
+For happy accidents, unplug the cables and turn one of them a little to the right.
 
-    git submodule update --init stmlib stm_audio_bootloader
-    make -f beads/makefile TOOLCHAIN_PATH=/path/to/gcc-arm-none-eabi-8-2019-q3-update/ \
-        PROJECT_CONFIGURATION=-Wno-error=maybe-uninitialized \
-        -o beads/resources.cc -o beads/resources.h bin
+## The buttons
 
-Then turn the result into a WAV file, with Python 3 and NumPy:
+The quality button is the one below DENSITY, next to the coloured bars.
 
-    PYTHONPATH=. python3 stm_audio_bootloader/qpsk/encoder.py -t stm32h7 -k \
-        -s 48000 -b 12000 -c 6000 -p 256 -o restrung.wav build/beads/beads.bin
+| Button | What it does |
+|---|---|
+| **FREEZE** | Stops recording, and keeps what is there |
+| **SEED** | Deals another variation; hold it to go back. Without a clock, it taps the tempo |
+| **Quality** | Changes the sound quality, and clears the recording |
+| **Hold quality, turn FEEDBACK** | Sets the input gain |
+| **Hold quality, turn TIME** | Makes the loop shorter |
 
-Do not use `beads/build/build.sh`: it also builds a bootloader, which Restrung does not need.
+## How long is the loop?
 
-Tests on a desktop computer:
+As long as it fits, up to 16 bars. Lower qualities and faster tempos fit more. At 120 BPM:
 
-    make -f beads/test/slicer.mk test
-    make -f beads/test/restrung.mk test
+| Quality | Stereo | Only one input |
+|---|---|---|
+| Digital (cleanest) | 1 bar | 2 bars |
+| Vintage | 2 bars | 4 bars |
+| Clean tape | 4 bars | 8 bars |
+| Dirty tape, which wobbles | 4 bars | 8 bars |
+
+## If something is wrong
+
+- **No sound?** Nothing plays until the first bar has been recorded, or when DENSITY is at noon. Check that DRY/WET is turned up.
+- **Out of time?** The clock must send one pulse per sixteenth note: 4 per beat.
+- **Too quiet, or distorted?** Hold the quality button and turn FEEDBACK to set the input gain.
+- **Everything repeats a tiny piece?** PITCH is turned left. Noon is off.
+
+## More
+
+- **[The complete guide](RESTRUNG.md):** every detail of every knob
+- **[Technical notes](docs/TECHNICAL.md):** detailed charts of the audio and the control, and how to build it yourself
 
 ## Credits
 

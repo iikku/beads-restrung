@@ -2,7 +2,7 @@
 
 Clocked slicer firmware for Mutable Instruments Beads, based on beads-tuneup. It records the input continuously, cuts it into sixteenths, and plays the slices back in time with a clock. Audio always plays at its original speed.
 
-The timing was checked on a module with the first version, under a light load. The delay, filter, breaks, reordering, modulation and long loops have only been tested on a desktop computer.
+This is the complete guide. To install it and get started, see the [README](README.md).
 
 ## Clock
 
