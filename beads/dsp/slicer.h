@@ -463,11 +463,11 @@ class Slicer {
     }
 
     // The coefficients of the open filter and of the closed one, in semitones:
-    // from fully open to 200 Hz, or from 20 Hz to 3 kHz.
+    // from fully open to 300 Hz, or from 20 Hz to 1.5 kHz.
     const int rate = sample_rate_ > 40000.0f ? 2 : (sample_rate_ > 28000.0f);
-    const float low_pass[] = { -51.06f, -56.04f, -63.06f };
+    const float low_pass[] = { -44.04f, -49.02f, -56.04f };
     const float high_pass[][2] = {
-      { -91.0f, -10.5f }, { -95.9f, -14.0f }, { -103.1f, -19.5f }
+      { -91.0f, -19.5f }, { -95.9f, -23.7f }, { -103.1f, -29.9f }
     };
     const float open = f->high_pass ? high_pass[rate][0] : 0.0f;
     const float range = f->high_pass
