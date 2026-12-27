@@ -169,14 +169,18 @@ class Slicer {
     int64_t end;
   };
 
-  // Two one-pole filters in a row, which close in two equal halves. Before them,
-  // a wavefolder: its amount goes up, then down.
+  // A low-pass filter, made of two one-pole filters in a row, or a high-pass
+  // filter: a Butterworth of the 4th order, which is steeper but has no resonance
+  // either. They close in two halves. Before them, a wavefolder: its amount goes
+  // up, then down.
   struct Filter {
     Filter() : active(false), high_pass(false), sweep(0), last(false),
-        duration(0), coefficient(1.0f), ratio(1.0f), fold(0.0f),
+        duration(0), coefficient(1.0f), fold(0.0f),
         fold_increment(0.0f) {
-      target[0] = target[1] = 1.0f;
-      state[0].l = state[0].r = state[1].l = state[1].r = 0.0f;
+      ratio[0] = ratio[1] = target[0] = target[1] = 1.0f;
+      for (int i = 0; i < 4; ++i) {
+        state[i].l = state[i].r = 0.0f;
+      }
       previous.l = previous.r = folded.l = folded.r = 0.0f;
     }
     bool active;
@@ -185,11 +189,11 @@ class Slicer {
     bool last;
     int duration;
     float coefficient;
-    float ratio;
+    float ratio[2];
     float target[2];
     float fold;
     float fold_increment;
-    FloatFrame state[2];
+    FloatFrame state[4];
     FloatFrame previous;  // The last sample, and what folding added to it.
     FloatFrame folded;
   };
@@ -467,7 +471,7 @@ class Slicer {
     const int rate = sample_rate_ > 40000.0f ? 2 : (sample_rate_ > 28000.0f);
     const float low_pass[] = { -44.04f, -49.02f, -56.04f };
     const float high_pass[][2] = {
-      { -91.0f, -19.5f }, { -95.9f, -23.7f }, { -103.1f, -29.9f }
+      { -102.96f, -27.96f }, { -107.94f, -33.04f }, { -114.96f, -40.13f }
     };
     const float open = f->high_pass ? high_pass[rate][0] : 0.0f;
     const float range = f->high_pass
@@ -477,14 +481,17 @@ class Slicer {
     f->duration = f->sweep = std::max(int(0.5f * duration), 16);
     f->last = false;
     f->coefficient = stmlib::SemitonesToRatio(open);
-    // It closes at a constant rate, in octaves.
-    const float half = 0.5f * range * closed;
+    // The low-pass filter closes at a constant rate, in octaves. The lows are gone
+    // sooner, or most of the slice would still have them.
+    const float middle = f->high_pass ? 0.8f : 0.5f;
+    f->target[0] = stmlib::SemitonesToRatio(open + range * closed * middle);
+    f->target[1] = stmlib::SemitonesToRatio(open + range * closed);
     for (int j = 0; j < 2; ++j) {
-      f->target[j] = stmlib::SemitonesToRatio(open + half * float(j + 1));
+      // The exponential of a small number.
+      const float y = range * closed * (j ? 1.0f - middle : middle) * \
+          0.0577623f / float(f->duration);
+      f->ratio[j] = 1.0f + y + 0.5f * y * y;
     }
-    // The exponential of a small number.
-    const float y = half * 0.0577623f / float(f->duration);
-    f->ratio = 1.0f + y + 0.5f * y * y;
     f->fold = 0.0f;
     f->fold_increment = std::max(fold, 0.0f) / float(f->duration);
   }
@@ -517,9 +524,20 @@ class Slicer {
     f->folded = full;
   }
 
+  // Two poles. g is the tangent of pi * frequency / sample rate, and k is 1 / Q.
+  static inline void HighPass(float g, float k, FloatFrame* state, FloatFrame* s) {
+    const float gain = 1.0f / (1.0f + g * (g + k));
+    const FloatFrame high = (*s - state[0] * (g + k) - state[1]) * gain;
+    const FloatFrame band = high * g + state[0];
+    const FloatFrame low = band * g + state[1];
+    state[0] = high * g + band;
+    state[1] = band * g + low;
+    *s = high;
+  }
+
   static inline void ProcessFilter(Filter* f, FloatFrame* s) {
     if (f->sweep) {
-      f->coefficient *= f->ratio;
+      f->coefficient *= f->ratio[f->last];
       f->fold += f->fold_increment;
       if (!--f->sweep) {
         f->coefficient = f->target[f->last];
@@ -536,13 +554,12 @@ class Slicer {
       Fold(f, s);
     }
     const float c = std::min(f->coefficient, 1.0f);
-    f->state[0] += (*s - f->state[0]) * c;
     if (f->high_pass) {
-      *s -= f->state[0];
-      f->state[1] += (*s - f->state[1]) * c;
-      *s -= f->state[1];
+      HighPass(c, 1.8477591f, &f->state[0], s);
+      HighPass(c, 0.7653669f, &f->state[2], s);
       return;
     }
+    f->state[0] += (*s - f->state[0]) * c;
     f->state[1] += (f->state[0] - f->state[1]) * c;
     *s = f->state[1];
     if (!f->sweep && c == 1.0f) {

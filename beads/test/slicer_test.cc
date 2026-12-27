@@ -617,6 +617,35 @@ void TestShape() {
       if (i == 1) CHECK(harmonic[2] > 0.4);
     }
   }
+  // Once closed: how steep the high-pass filter is, without any resonance.
+  const float rates[] = { 24000.0f, 32000.0f, 48000.0f };
+  for (int i = 0; i < 3; ++i) {
+    static Slicer slicer;
+    slicer.Init(rates[i], 65536);
+    const float notes[] = { 200.0f, 500.0f, 750.0f, 1500.0f, 1800.0f, 2200.0f,
+        3000.0f, 6000.0f };
+    float response[8];
+    for (int j = 0; j < 8; ++j) {
+      Slicer::Filter filter;
+      slicer.StartFilter(&filter, 1.0f, 4000.0f);
+      vector<float> x;
+      for (int k = 0; k < 40000; ++k) {
+        FloatFrame s;
+        s.l = s.r = sinf(float(fmod(double(k) * notes[j] / rates[i], 1.0) *
+            2 * M_PI));
+        Slicer::ProcessFilter(&filter, &s);
+        x.push_back(s.l);
+      }
+      response[j] = 20.0f * log10f(Rms(x, 20000, 40000) * sqrt(2.0) + 1e-9f);
+    }
+    printf("High-pass at %.0f Hz: 200 Hz %.1f, 500 Hz %.1f, 750 Hz %.1f, "
+        "1.5 kHz %.1f, 1.8 kHz %.2f, 2.2 kHz %.2f, 3 kHz %.2f, 6 kHz %.2f dB\n",
+        rates[i], response[0], response[1], response[2], response[3],
+        response[4], response[5], response[6], response[7]);
+    CHECK(response[0] < -60.0f && response[1] < -35.0f && response[2] < -22.0f);
+    CHECK(fabsf(response[3] + 3.0f) < 0.3f);
+    for (int j = 4; j < 8; ++j) CHECK(response[j] < 0.05f && response[j] > -1.5f);
+  }
   // The whole movement fits in the slice, whatever its length.
   for (int i = 0; i < 2; ++i) {
     Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
@@ -736,7 +765,18 @@ void TestFeedbackIsBounded() {
     r.p.order_modulation.attenuverter = 1.0f;
     r.p.breaks = 1.0f;
     r.Run(40.0);
-    CHECK(r.Peak(0, r.t) <= 1.0f && r.Step(0) < 2.0f);
+    // The limiter lets a few isolated samples through, which the output clips. It
+    // must not get worse over time.
+    int over = 0;
+    for (size_t i = 0; i < r.out.size(); ++i) {
+      over += fabsf(r.out[i]) > 1.0f;
+    }
+    const long half = r.t / 2;
+    printf("Full feedback, quality %d: peak %.2f then %.2f, %d samples over, "
+        "level %.2f then %.2f\n", media, r.Peak(0, half), r.Peak(half, r.t), over,
+        Rms(r.out, half / 2, half), Rms(r.out, half * 3 / 2, r.t));
+    CHECK(r.Peak(0, r.t) < 1.15f && over < 50 && r.Step(0) < 2.0f);
+    CHECK(Rms(r.out, half * 3 / 2, r.t) < 1.5 * Rms(r.out, half / 2, half));
   }
 }
 

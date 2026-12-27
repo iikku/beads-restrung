@@ -103,7 +103,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | 10 o'clock | A low-pass filter closes, down to 300 Hz |
 | Noon | Half of each: the low-pass filter closes half-way, after some folding |
 | 2 o'clock | Wavefolding: from clean to folded in the middle, and back to clean |
-| Fully clockwise | A high-pass filter closes, up to 1.5 kHz |
+| Fully clockwise | A high-pass filter closes, up to 1.5 kHz: quickly at first, so that the lows are soon gone |
 
 - **The original sound is fully counter-clockwise,** not at noon. The drawings on the panel don't apply.
 - **Folding adds frequencies:** overtones on a single note, and also the sums and differences of the notes of a chord. Loud parts fold more, twice at most, and get a bit quieter; quiet parts get louder, up to 3 times. In the two lowest sample rates (dirty tape and vintage), high notes also get gritty. The filters come after it, and only remove frequencies.
