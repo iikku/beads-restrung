@@ -614,7 +614,7 @@ void TestShape() {
       CHECK(harmonic[2] > harmonic[1] && harmonic[1] > harmonic[0]);
       CHECK(harmonic[2] > harmonic[3] && harmonic[3] > harmonic[4]);
       CHECK(level > 0.6 && level < 1.6);
-      if (i == 1) CHECK(harmonic[2] > 0.25);
+      if (i == 1) CHECK(harmonic[2] > 0.4);
     }
   }
   // The whole movement fits in the slice, whatever its length.

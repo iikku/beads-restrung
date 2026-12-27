@@ -106,7 +106,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | Fully clockwise | A high-pass filter closes, up to 3 kHz |
 
 - **The original sound is fully counter-clockwise,** not at noon. The drawings on the panel don't apply.
-- **Folding adds frequencies:** overtones on a single note, and also the sums and differences of the notes of a chord. Loud parts fold more than quiet ones, and only once at most. The filters come after it, and only remove frequencies.
+- **Folding adds frequencies:** overtones on a single note, and also the sums and differences of the notes of a chord. Loud parts fold more, twice at most, and get a bit quieter; quiet parts get louder, up to 3 times. In the two lowest sample rates (dirty tape and vintage), high notes also get gritty. The filters come after it, and only remove frequencies.
 - The whole movement fits in the slice, as set by SIZE. The filter stays where it ended while the slice rings under the next hits.
 - The dry signal is never folded or filtered. The delay repeats the slices as they are heard, and the loop feedback records them.
 - It has no effect on the plain loop, which has no hits.

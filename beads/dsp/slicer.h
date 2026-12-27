@@ -49,9 +49,11 @@ namespace beads {
 // previous bar, or beat.
 const int kMinFallbackLoop = kStepsPerBeat;
 
-// Folds are the sine of the sample multiplied by this, up to 3 * pi / 2.
-const float kFoldGain = 6.0f;
-const float kFoldLimit = 4.712389f;
+// Folds are the sine of the sample multiplied by this, up to 5 * pi / 2: loud
+// samples are folded twice. Quiet ones are amplified by up to 1 + kFoldMakeup.
+const float kFoldGain = 12.0f;
+const float kFoldLimit = 7.8539816f;
+const float kFoldMakeup = 2.0f;
 
 class Slicer {
  public:
@@ -484,31 +486,31 @@ class Slicer {
     const float y = half * 0.0577623f / float(f->duration);
     f->ratio = 1.0f + y + 0.5f * y * y;
     f->fold = 0.0f;
-    f->fold_increment = fold / float(f->duration);
+    f->fold_increment = std::max(fold, 0.0f) / float(f->duration);
   }
 
-  // What folding adds to a sample. Quiet samples are amplified, and loud ones are
-  // folded once at most.
-  static inline float FoldedPart(float x, float amount, float limit) {
-    const float folded = std::min(std::max(x, -limit), limit);
-    const float u = kFoldGain * amount * folded;
+  // What folding adds to a sample: a sine wave of its level.
+  static inline float FoldedPart(float x, float gain, float level) {
+    float u = std::min(std::max(x * gain, -kFoldLimit), kFoldLimit);
+    // In half-turns, then what is left of the last one.
+    const int turns = int(u * 0.31830989f + (u < 0.0f ? -0.5f : 0.5f));
+    u -= float(turns) * 3.14159265f;
     const float v = u * u;
-    // sin(u) / u
-    const float sine = 1.0f + v * (-1.6666667e-1f + v * (8.3333333e-3f + \
-        v * (-1.9841270e-4f + v * (2.7557319e-6f + v * (-2.5052108e-8f + \
-        v * 1.6059044e-10f)))));
-    return (1.0f + amount) * folded * sine - x;
+    const float sine = u * (1.0f + v * (-1.6666667e-1f + v * (8.3333333e-3f + \
+        v * (-1.9841270e-4f + v * 2.7557319e-6f))));
+    return (turns & 1 ? -level : level) * sine - x;
   }
 
   // Twice as many samples are folded, against aliasing.
   static inline void Fold(Filter* f, FloatFrame* s) {
-    const float limit = kFoldLimit / (kFoldGain * f->fold);
+    const float gain = kFoldGain * f->fold;
+    const float level = (1.0f + kFoldMakeup * f->fold) / gain;
     FloatFrame half;
-    half.l = FoldedPart(0.5f * (s->l + f->previous.l), f->fold, limit);
-    half.r = FoldedPart(0.5f * (s->r + f->previous.r), f->fold, limit);
+    half.l = FoldedPart(0.5f * (s->l + f->previous.l), gain, level);
+    half.r = FoldedPart(0.5f * (s->r + f->previous.r), gain, level);
     FloatFrame full;
-    full.l = FoldedPart(s->l, f->fold, limit);
-    full.r = FoldedPart(s->r, f->fold, limit);
+    full.l = FoldedPart(s->l, gain, level);
+    full.r = FoldedPart(s->r, gain, level);
     f->previous = *s;
     s->l += 0.5f * half.l + 0.25f * (full.l + f->folded.l);
     s->r += 0.5f * half.r + 0.25f * (full.r + f->folded.r);
