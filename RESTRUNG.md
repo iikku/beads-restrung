@@ -128,9 +128,7 @@ FEEDBACK brings in two things, one after the other:
 | DENSITY | Time |
 |---|---|
 | 1/64, 1/32 | 1 |
-| 1/16, 1/8, 1/4 | 3 |
-| 1/2 and slower | 4 |
-| Noon | 3 |
+| 1/16 and slower, up to noon | 3: a dotted eighth, which rolls between the beats |
 | Patterns, sparse to busy | 4, then 3, then 2, then 1 |
 
 At slow tempos, it is shortened to what fits: 4 sixteenths need about 88 BPM, and 3 need about 66 BPM. Vintage goes down to about 59 and 44 BPM, with darker repeats.

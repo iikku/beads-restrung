@@ -1514,11 +1514,11 @@ void TestEcho() {
   }
 
   // The spacing follows DENSITY and the clock.
-  const float densities[] = { 0.0f, 0.148f, 0.267f, 0.327f, 0.5f, 0.55f, 0.8f,
-      0.88f, 1.0f };
-  const int steps[] = { 1, 3, 3, 4, 3, 4, 3, 2, 1 };
+  const float densities[] = { 0.0f, 0.148f, 0.267f, 0.327f, 0.46f, 0.5f, 0.55f,
+      0.8f, 0.88f, 1.0f };
+  const int steps[] = { 1, 3, 3, 3, 3, 3, 4, 3, 2, 1 };
   for (int media = 0; media < 4; ++media) {
-    for (int i = 0; i < 9; ++i) {
+    for (int i = 0; i < 10; ++i) {
       Rig r(media, false, 125.0);
       r.source = &Hits;
       r.p.density = densities[i];
@@ -1528,7 +1528,7 @@ void TestEcho() {
     }
     // One step less when it doesn't fit.
     Rig r(media, false, 70.0);
-    r.p.density = 0.327f;
+    r.p.density = 0.55f;
     r.Run(3.0);
     const float step = 60.0f / 70.0f / 4.0f * processor.echo_.sample_rate();
     const int expected = media == Processor::MEDIA_VINTAGE_DIGITAL ? 4 : 3;
