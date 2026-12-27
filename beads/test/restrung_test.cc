@@ -467,7 +467,7 @@ void TestClockAndControls() {
   // Nothing in SEED: 120 BPM.
   const SliceClock& clock = processor.slicer_.clock();
   CHECK(clock.running() && fabsf(clock.period() - 6000.0f) < 1.0f);
-  CHECK(fabsf(slice_parameters.size - (2.0f * 40000 / 65536 - 1.0f)) < 0.01f);
+  CHECK(fabsf(slice_parameters.size - 40000.0f / 65536) < 0.01f);
   CHECK(fabsf(slice_parameters.breaks) < 0.01f);
   CHECK(slice_parameters.breaks_modulation.attenuverter == 0.0f);
   CHECK(slice_parameters.loop == 256);

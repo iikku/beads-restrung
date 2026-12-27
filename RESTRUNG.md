@@ -45,7 +45,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 |---|---|---|---|
 | DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is at either end | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME (ORDER) | More and more recent, by whole beats, down to one beat ago | As recorded, one loop ago | Reorders each bar: five areas, from mild to wild |
-| SIZE | Longer, reversed; from about 8 o'clock, rings under the next hits | 1/8 of a sixteenth | Longer; lasts until the next hit at about half past 3, then rings under the next hits |
+| SIZE | At the mark on the panel, at half past 10: 1/8 of a sixteenth. Below it: longer, reversed; from about 20 to 8, rings under the next hits | Longer | Longer; lasts until the next hit from about 3 o'clock, then rings under the next hits |
 | SHAPE | Fully left: untouched. 10 o'clock: loses its highs | Some folding, and loses some highs | 2 o'clock: folds, then clean again. Fully right: loses its lows |
 | PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer; from 3 o'clock, hits stutter |
 
@@ -148,9 +148,9 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
 
 ### Everything else
 
-- **SIZE** is relative to the time until the next hit, on each side of noon:
-  1. From noon: short plucks, always 1/8 of a sixteenth, then longer and longer.
-  2. From about half past 3 to 4 o'clock (half past 8 to 8 o'clock when reversed): each slice lasts exactly until the next hit, which cuts it off.
+- **SIZE** is relative to the time until the next hit, on each side of the mark on the panel, which is at a third of the travel, as on the original firmware:
+  1. From the mark: short plucks, always 1/8 of a sixteenth, then longer and longer.
+  2. From about 3 to quarter to 4 (from 8 o'clock to 20 to 8 when reversed): each slice lasts exactly until the next hit, which cuts it off.
   3. Beyond: when the next hit comes, the slice turns back and fades out under it, for up to twice the time between two hits. Forward slices ring backwards, reversed ones ring forwards. At most 3 slices are heard at the same time, a bit lower so that they are not louder together.
 - The tails are shorter when the loop fills almost all of the memory, or close to the end of a frozen recording.
 - **Plain loop:** with DENSITY at noon and SIZE fully left or right, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.

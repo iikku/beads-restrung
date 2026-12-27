@@ -23,7 +23,7 @@ Restrung replaces the original granular, delay and synth modes.
 1. Patch a drum loop into **IN L**, and a clock with one pulse per sixteenth note into **SEED**. Without a clock, tap quarter notes on the SEED button.
 2. Turn FEEDBACK and REVERB fully left, and DRY/WET fully right.
 3. Set TIME, PITCH and the four small knobs to noon, and SHAPE fully left.
-4. Set SIZE to between half past 3 and 4 o'clock, where each slice lasts until the next one.
+4. Set SIZE to between 3 and quarter to 4, where each slice lasts until the next one.
 5. Turn DENSITY left of noon for steady hits, or right for patterns.
 6. Turn TIME either way to change the order of the slices, and PITCH to repeat the end of the loop (left) or to get stuck on a beat, then stutter (right). Press SEED for a new set, and hold it for a second to go back.
 7. Turn FEEDBACK up slowly: a delay tail comes first, then the loop starts to change.
@@ -40,7 +40,7 @@ The same in words:
 |---|---|---|---|
 | **DENSITY** | Steady hits, faster towards the end | Silent | Patterns, sparse to busy |
 | **TIME** | Closer and closer to now, down to one beat ago | One loop ago, order as recorded | Repeat, swap, backwards, double speed, shuffle |
-| **SIZE** | Longer, reversed, then ringing under the next hits | Short pluck | Longer, then ringing under the next hits |
+| **SIZE** | Longer, reversed, then ringing under the next hits | Medium; the short pluck is at the mark on the panel, at half past 10 | Longer, then ringing under the next hits |
 | **SHAPE** | Fully left: untouched; then slices lose their highs | Half filter, half wavefolder; mostly folds at 2 o'clock | Fully right: slices lose their lows |
 | **PITCH** | Only the last half of the loop, then a quarter, and so on | No breaks | Stuck on a beat, then stutters from 3 o'clock |
 | **FEEDBACK** | Off | Delay tail | Tail and loop build up |

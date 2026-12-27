@@ -178,7 +178,7 @@ const SliceParameters& ReadSliceParameters() {
   ui.ProcessTimePot(cv_reader.pot(POTS_ADC_CHANNEL_TIME));
   p->order = 2.0f * ui.time() - 1.0f;
   p->loop = ui.loop();
-  p->size = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SIZE) - 1.0f;
+  p->size = cv_reader.pot(POTS_ADC_CHANNEL_SIZE);
   p->shape = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_SHAPE) - 1.0f;
   p->breaks = 2.0f * cv_reader.pot(POTS_ADC_CHANNEL_PITCH) - 1.0f;
 

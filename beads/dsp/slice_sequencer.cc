@@ -48,7 +48,7 @@ const float kInfiniteSize = 0.94f;
 const float kFullSize = 0.7f;
 const float kOverlapSize = 0.8f;
 
-// Near noon, in steps.
+// At the origin of SIZE, in steps.
 const float kShortestSlice = 0.125f;
 
 // The longest tail, compared with the time between two hits.
@@ -145,6 +145,12 @@ inline float ModulateBipolar(
     const SliceLfo& lfo,
     bool new_random) {
   return 2.0f * Modulate(0.5f * base + 0.5f, m, lfo, new_random) - 1.0f;
+}
+
+// From -1 to 1, reversed when negative.
+inline float SignedSize(float knob) {
+  const float x = knob - kSizeOrigin;
+  return x / (x < 0.0f ? kSizeOrigin : 1.0f - kSizeOrigin);
 }
 
 // By how many steps to move. The CV goes through the whole loop in 5V. Random
@@ -547,9 +553,10 @@ void SliceSequencer::StartStep(
 
   // Without hits, whatever goes on keeps the duration drawn for its hit.
   const bool looping = rhythm_ == RHYTHM_SILENCE;
-  float size = p.size;
+  float size = SignedSize(p.size);
   if (hits || looping || !ChangesOnEachHit(p.size_modulation)) {
-    size = ModulateBipolar(size, p.size_modulation, lfo_[1], hits > 0);
+    size = SignedSize(
+        Modulate(p.size, p.size_modulation, lfo_[1], hits > 0));
     // What lasts until the next hit follows the clock, however long it is.
     const float limit = looping ? kInfiniteSize : kFullSize;
     infinite_ = Amount(size) > (infinite_ ? limit - 0.02f : limit);

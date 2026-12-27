@@ -48,6 +48,10 @@ namespace beads {
 // the right, and lets it set the amount of randomness on the left, as in
 // RandomizedParameter. Otherwise: a new random value for each hit on the right,
 // a slow LFO on the left.
+// Where the panel has its mark, and where the original firmware goes from reversed
+// to forward grains.
+const float kSizeOrigin = 1.0f / 3.0f;
+
 struct SliceModulation {
   float attenuverter;
   float cv;  // 1 for the whole range of the knob.
@@ -59,8 +63,8 @@ struct SliceModulation {
 struct SliceParameters {
   float density;  // 0 to 1. Below 0.5: divisions. Above: patterns.
   float order;  // Negative: more recent, by beats. Positive: reorders the bar.
-  // Duration, compared with the time until the next hit. Reversed when negative.
-  // Infinite at both ends.
+  // 0 to 1. The shortest duration is at kSizeOrigin, and they are reversed below.
+  // Compared with the time until the next hit, and infinite at both ends.
   float size;
   float shape;  // Filters and folds during the slice: see SliceEvent.
   // Negative: only reads the end of the loop. Positive: gets stuck on a beat, then

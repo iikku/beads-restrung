@@ -50,11 +50,16 @@ static uint8_t buffer_2[256 * 1024];
 static uint16_t reverb_buffer[32768];
 static Processor processor;
 
+// The position of SIZE, from its distance to its origin: -1 to 1.
+float Size(float x) {
+  return kSizeOrigin + x * (x < 0.0f ? kSizeOrigin : 1.0f - kSizeOrigin);
+}
+
 SliceParameters Neutral() {
   SliceParameters p;
   memset(&p, 0, sizeof(p));
   p.density = 0.148f;  // 1/16
-  p.size = 0.76f;  // Each slice lasts until the next one.
+  p.size = Size(0.76f);  // Each slice lasts until the next one.
   p.shape = -1.0f;
   p.loop = 16;
   return p;
@@ -206,7 +211,7 @@ void TestTiming() {
     Random::Seed(getenv("SEED") ? atoi(getenv("SEED")) : 0x21);
     Rig r(media, false, 137.0);
     r.source = &Hits;
-    r.p.size = 0.3f;
+    r.p.size = Size(0.3f);
     r.Run(6.0);
     long lowest = 1 << 30;
     long highest = 0;
@@ -246,7 +251,7 @@ void TestOffsetFreezeAndDivisions() {
   test_checker.Start("TestOffsetFreezeAndDivisions");
   Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
   r.source = &Hits;
-  r.p.size = 0.3f;
+  r.p.size = Size(0.3f);
   r.p.order = -0.1f;  // Three beats back, or one ahead.
   r.Run(5.0);
   bool ok = true;
@@ -288,7 +293,7 @@ void TestStopAndRestart() {
   test_checker.Start("TestStopAndRestart");
   Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
   r.source = &Hits;
-  r.p.size = 0.3f;
+  r.p.size = Size(0.3f);
   r.Run(4.6);
   r.frozen = true;
   r.Run(1.0);
@@ -323,7 +328,7 @@ void TestInfinite() {
     Rig r(Processor::MEDIA_DIGITAL, false, 150.0);
     r.source = &Mixed;
     r.p.density = 0.5f;
-    r.p.size = 1.0f;
+    r.p.size = Size(1.0f);
     r.p.shape = 1.0f;  // No hits, no filter.
     r.Run(6.0);
     const long bar = 4800 * 16;
@@ -333,7 +338,7 @@ void TestInfinite() {
     }
     CHECK(error < 0.001f);
     // Back to silence.
-    r.p.size = 0.8f;
+    r.p.size = Size(0.8f);
     r.Run(0.3);
     const long silent = r.t;
     r.Run(1.0);
@@ -345,7 +350,7 @@ void TestInfinite() {
     Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
     r.source = &Hits;
     r.p.density = 0.5f;
-    r.p.size = 1.0f;
+    r.p.size = Size(1.0f);
     r.Run(5.0);
     r.frozen = true;
     r.Run(2.0);
@@ -368,7 +373,7 @@ void TestInfinite() {
     Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
     r.source = &Hits;
     r.p.density = 0.475f * 7.5f / 8.0f;
-    r.p.size = 0.76f;
+    r.p.size = Size(0.76f);
     r.Run(18.0);
     bool ok = true;
     for (size_t i = 34; i + 1 < r.pulses.size(); ++i) {
@@ -381,7 +386,7 @@ void TestInfinite() {
     Rig r(Processor::MEDIA_DIGITAL, false, i & 1 ? 90.0 : 170.0);
     r.source = &Sine;
     // With hits, as long as possible without a tail.
-    r.p.size = (i & 2 ? -1.0f : 1.0f) * (i & 4 ? 0.76f : 1.0f);
+    r.p.size = Size((i & 2 ? -1.0f : 1.0f) * (i & 4 ? 0.76f : 1.0f));
     r.p.density = i & 4 ? 0.475f * 7.5f / 8.0f : 0.5f;
     r.Run(8.0);
     for (int frozen = 0; frozen < 2; ++frozen) {
@@ -446,8 +451,8 @@ void TestSize() {
     }
     vector<float> previous(hits.size(), 0.0f);
     for (int i = 0; i <= 100; ++i) {
-      p.size = 0.01f * float(i) * (i & 1 ? -1.0f : 1.0f);
-      const float amount = fabsf(p.size);
+      p.size = Size(0.01f * float(i) * (i & 1 ? -1.0f : 1.0f));
+      const float amount = 0.01f * float(i);
       size_t hit = 0;
       for (int step = 0; step < 64; ++step) {
         s.StartStep(step, 64, false, p);
@@ -468,7 +473,7 @@ void TestSize() {
           if (amount < 0.8f) CHECK(e.tail == 0.0f);
           if (amount > 0.83f) CHECK(e.tail > 0.0f);
           if (i == 100) CHECK(fabsf(e.tail - 2.0f * available) < 0.001f);
-          CHECK(e.reverse == (p.size < -0.0f));
+          CHECK(e.reverse == (p.size < kSizeOrigin));
           ++hit;
         }
       }
@@ -487,7 +492,7 @@ void TestSize() {
         r[k]->source = &Noise;
         r[k]->p.density = densities[i % 3];
         r[k]->p.order = orders[i / 3 % 3];
-        r[k]->p.size = (k ? 1.0f : 0.76f) * (i & 1 ? -1.0f : 1.0f);
+        r[k]->p.size = Size((k ? 1.0f : 0.76f) * (i & 1 ? -1.0f : 1.0f));
         for (int j = 0; j < 120; ++j) {
           r[k]->Run(0.1);
           int active = 0;
@@ -560,7 +565,7 @@ void TestShape() {
       Rig r(media, false, 120.0);
       r.source = &LowAndHigh;
       r.p.density = 0.267f;  // Each beat.
-      r.p.size = 0.76f;  // As long as that.
+      r.p.size = Size(0.76f);  // As long as that.
       r.p.shape = 0.2f * float(i) - 1.0f;
       r.Run(9.0);
       const long beat = r.pulses[64] + long(r.rate() * 0.0045);
@@ -652,7 +657,7 @@ void TestShape() {
     r.source = &LowAndHigh;
     r.p.density = 0.267f;
     // One step, then two.
-    r.p.size = 0.05f + 0.95f * 0.7f * (3.0f + i) / 5.0f;
+    r.p.size = Size(0.05f + 0.95f * 0.7f * (3.0f + i) / 5.0f);
     r.p.shape = -0.4f;
     r.Run(9.0);
     const long beat = r.pulses[64] + 216;
@@ -671,7 +676,7 @@ void TestShape() {
     Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
     r.source = &Sine;
     r.p.density = 0.267f;
-    r.p.size = 1.0f;
+    r.p.size = Size(1.0f);
     r.p.shape = shapes[i];
     r.Run(9.0);
     double worst = 0.0;
@@ -702,7 +707,7 @@ void TestNoClicks() {
             &r.p.breaks };
         for (int j = 0; j < 5; ++j) {
           if (Random::GetFloat() < 0.3f) {
-            *values[j] = j < 1
+            *values[j] = j < 1 || j == 2
                 ? Random::GetFloat() : 2.0f * Random::GetFloat() - 1.0f;
           }
         }
@@ -723,7 +728,7 @@ void TestNoClicks() {
           r.p.density = 0.5f;
         }
         if (Random::GetFloat() < 0.3f) {
-          r.p.size = Random::GetFloat() < 0.5f ? 1.0f : -1.0f;
+          r.p.size = Size(Random::GetFloat() < 0.5f ? 1.0f : -1.0f);
         }
         if (Random::GetFloat() < 0.2f) {
           r.set_bpm(60.0 + 200.0 * Random::GetFloat());
@@ -1016,7 +1021,7 @@ void TestOrder() {
   // As heard while recording, fully left: what was played one beat ago.
   Rig r(Processor::MEDIA_DIGITAL, false, 140.0);
   r.source = &Hits;
-  r.p.size = 0.3f;
+  r.p.size = Size(0.3f);
   r.p.order = -1.0f;
   r.Run(5.0);
   bool ok = true;
@@ -1026,7 +1031,7 @@ void TestOrder() {
   CHECK(ok);
   // The plain loop, in another order.
   r.p.density = 0.5f;
-  r.p.size = 1.0f;
+  r.p.size = Size(1.0f);
   r.p.order = 0.5f;
   r.frozen = true;
   r.Run(2.0);
@@ -1127,7 +1132,7 @@ void TestStuck() {
       r.source = &Hits;
       r.p.loop = 256;
       r.p.density = i == 1 ? 0.5f : 0.148f;
-      r.p.size = i == 1 ? 1.0f : 0.76f;
+      r.p.size = Size(i == 1 ? 1.0f : 0.76f);
       r.Run(32.0 + 0.125 * 4 - 0.02);
       r.p.breaks = kStuckForGood;
       r.Run(20.0);
@@ -1226,7 +1231,7 @@ void TestStutter() {
   // hits before and after a stutter are not missing.
   for (int i = 0; i < 3000; ++i) {
     p.density = Random::GetFloat();
-    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.size = Size(2.0f * Random::GetFloat() - 1.0f);
     p.breaks = 0.63f + 0.37f * Random::GetFloat();
     const float step = 15.0f / (40.0f + 220.0f * Random::GetFloat());
     s.Init();
@@ -1260,7 +1265,7 @@ void TestStutter() {
       Rig r(media, true, 150.0);
       r.source = &LongHits;
       r.p.density = i & 1 ? 0.5f : 0.148f;
-      r.p.size = i & 1 ? 1.0f : 0.76f;
+      r.p.size = Size(i & 1 ? 1.0f : 0.76f);
       r.p.breaks = i & 2 ? 1.0f : 0.7f;
       r.Run(20.0);
       s.Init();
@@ -1385,10 +1390,10 @@ void TestWindow() {
   for (int i = 0; i < 4000; ++i) {
     p.breaks = -0.05f - 0.95f * (float(i % 4) + 0.5f) / 4.0f;
     p.density = Random::GetFloat();
-    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.size = Size(2.0f * Random::GetFloat() - 1.0f);
     p.order = 2.0f * Random::GetFloat() - 1.0f;
-    if (i % 5 == 0) { p.density = 0.5f; p.size = i & 1 ? 1.0f : -1.0f; }
-    if (i % 5 == 1) p.size = i & 1 ? 1.0f : -1.0f;
+    if (i % 5 == 0) { p.density = 0.5f; p.size = Size(i & 1 ? 1.0f : -1.0f); }
+    if (i % 5 == 1) p.size = Size(i & 1 ? 1.0f : -1.0f);
     SetModulation(&p.order_modulation, 2.0f * Random::GetFloat() - 1.0f,
         3.0f * Random::GetFloat() - 1.5f, i & 1);
     if (i % 3 == 0) s.Mutate();
@@ -1407,7 +1412,7 @@ void TestWindow() {
   // Every combination gives valid, ordered events.
   for (int i = 0; i < 40000; ++i) {
     p.density = Random::GetFloat();
-    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.size = Size(2.0f * Random::GetFloat() - 1.0f);
     p.shape = 2.0f * Random::GetFloat() - 1.0f;
     p.breaks = 2.0f * Random::GetFloat() - 1.0f;
     p.order = 2.0f * Random::GetFloat() - 1.0f;
@@ -1416,7 +1421,7 @@ void TestWindow() {
     SetModulation(&p.breaks_modulation, 2.0f * Random::GetFloat() - 1.0f,
         3.0f * Random::GetFloat() - 1.5f, i & 2);
     if (i % 3 == 0) s.Mutate();
-    if (i % 7 == 0) { p.density = 0.5f; p.size = 1.0f; }
+    if (i % 7 == 0) { p.density = 0.5f; p.size = Size(1.0f); }
     CountEvents(&s, p, i % 256, i % 256 + 1);
   }
 
@@ -1430,7 +1435,7 @@ void TestWindow() {
       Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
       r.source = &LongHits;
       r.p.density = densities[i];
-      r.p.size = sizes[i];
+      r.p.size = Size(sizes[i]);
       r.Run(3.9);
       r.p.breaks = -0.05f - 0.95f * (float(setting) + 0.5f) / 4.0f;
       r.Run(12.0);
@@ -1476,7 +1481,7 @@ void TestRhythms() {
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  p.size = 0.3f;  // Hits only: longer ones are prolonged by other events.
+  p.size = Size(0.3f);  // Hits only: longer ones are prolonged by other events.
   // In two bars.
   const int divisions[] = { 128, 64, 32, 16, 8, 4, 2, 1 };
   for (int i = 0; i < 8; ++i) {
