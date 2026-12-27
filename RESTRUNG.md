@@ -46,7 +46,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | DENSITY | From noon outwards: one hit every 2 bars, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64 | Silent, or the plain loop when SIZE is at either end | Eleven patterns, sparse to busy; the last one is 1/32 notes with a 1/64 roll |
 | TIME (ORDER) | More and more recent, by whole beats, down to one beat ago | As recorded, one loop ago | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; from about 8 o'clock, rings under the next hits | 1/8 of a sixteenth | Longer; lasts until the next hit at about half past 3, then rings under the next hits |
-| SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
+| SHAPE | Fully left: untouched. 10 o'clock: loses its highs | Some folding, and loses some highs | 2 o'clock: folds, then clean again. Fully right: loses its lows |
 | PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer; from 3 o'clock, hits stutter |
 
 ### Order
@@ -95,18 +95,20 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 
 ### Shape
 
-- A low-pass filter moves during each slice, as printed on the panel. Between the positions, it goes from one movement to the next:
+- Each slice starts as it was recorded, then changes while it plays. The knob goes from one position to the next smoothly:
 
-| Position | Beginning | Middle | End |
-|---|---|---|---|
-| Fully counter-clockwise | Open | Open | Open |
-| 10 o'clock | Open | Half closed | Dark |
-| 2 o'clock | Dark | Open | Dark |
-| Fully clockwise | Dark | Half closed | Open |
+| Position | During each slice |
+|---|---|
+| Fully counter-clockwise | Untouched |
+| 10 o'clock | A low-pass filter closes, down to 200 Hz |
+| Noon | Half of each: the low-pass filter closes half-way, after some folding |
+| 2 o'clock | Wavefolding: from clean to folded in the middle, and back to clean |
+| Fully clockwise | A high-pass filter closes, up to 3 kHz |
 
-- **The original sound is fully counter-clockwise,** not at noon. Dark is 200 Hz.
+- **The original sound is fully counter-clockwise,** not at noon. The drawings on the panel don't apply.
+- **Folding adds frequencies:** overtones on a single note, and also the sums and differences of the notes of a chord. Loud parts fold more than quiet ones, and only once at most. The filters come after it, and only remove frequencies.
 - The whole movement fits in the slice, as set by SIZE. The filter stays where it ended while the slice rings under the next hits.
-- It only removes frequencies, and doesn't change the length of the slices.
+- The dry signal is never folded or filtered. The delay repeats the slices as they are heard, and the loop feedback records them.
 - It has no effect on the plain loop, which has no hits.
 
 ### Feedback

@@ -6,7 +6,7 @@ Restrung records the input all the time, cuts it into sixteenth notes, and puts 
 
 - **Rhythms:** steady hits from every 2 bars to 1/64, or 11 patterns
 - **Order:** shifted by beats, swapped, backwards, at double speed or shuffled
-- **Slices:** forwards, reversed or endless, with a filter that moves on each hit
+- **Slices:** forwards, reversed or endless, with a filter or a wavefolder that moves on each hit
 - **Breaks:** repeats a smaller and smaller part of the loop, gets stuck on a beat, or stutters, always on the clock
 - **Feedback:** a clocked delay with a decaying tail, then the loop recording itself
 - **Loops:** up to 16 bars, as far as they fit in the memory
@@ -41,7 +41,7 @@ The same in words:
 | **DENSITY** | Steady hits, faster towards the end | Silent | Patterns, sparse to busy |
 | **TIME** | Closer and closer to now, down to one beat ago | One loop ago, order as recorded | Repeat, swap, backwards, double speed, shuffle |
 | **SIZE** | Longer, reversed, then ringing under the next hits | Short pluck | Longer, then ringing under the next hits |
-| **SHAPE** | Fully left: untouched; then slices get darker | Bright in the middle | Fully right: slices get brighter |
+| **SHAPE** | Fully left: untouched; then slices lose their highs | Half filter, half wavefolder; mostly folds at 2 o'clock | Fully right: slices lose their lows |
 | **PITCH** | Only the last half of the loop, then a quarter, and so on | No breaks | Stuck on a beat, then stutters from 3 o'clock |
 | **FEEDBACK** | Off | Delay tail | Tail and loop build up |
 
@@ -74,7 +74,7 @@ flowchart TB
     GAIN ==> SUM(("+"))
     SUM ==> LIMIT["Limiter<br/>and saturation, except in digital"]
     LIMIT ==> REC[("Recording<br/>cut into sixteenths<br/>up to 16 bars")]
-    REC ==> SLICES["Slices<br/>short fades, a filter on each hit<br/>up to 3 at once when they ring"]
+    REC ==> SLICES["Slices<br/>short fades, folds and a filter on each hit<br/>up to 3 at once when they ring"]
     SLICES ==> DELAY["Delay<br/>1 to 4 sixteenths, darker repeats"]
     SLICES ==> FBL["Loop feedback<br/>a bit darker"]
     FBL == "recorded again" ==> SUM
@@ -129,7 +129,7 @@ flowchart TB
     WHICH -.-> LENGTH["Choose its length<br/>and direction"]
     SIZE(["SIZE"]) -.-> LENGTH
     PITCH -. "from 3 o'clock:<br/>stutters" .-> LENGTH
-    LENGTH -.-> FILTER["Choose the movement<br/>of its filter"]
+    LENGTH -.-> FILTER["Choose how it folds<br/>and filters"]
     SHAPE(["SHAPE"]) -.-> FILTER
     FILTER -.-> PLAY["Slices<br/>see above"]
     CAUGHT -.-> FILTER

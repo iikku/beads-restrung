@@ -62,7 +62,7 @@ struct SliceParameters {
   // Duration, compared with the time until the next hit. Reversed when negative.
   // Infinite at both ends.
   float size;
-  float shape;  // Of the movement of the filter: see SliceEvent.
+  float shape;  // Filters and folds during the slice: see SliceEvent.
   // Negative: only reads the end of the loop. Positive: gets stuck on a beat, then
   // stutters.
   float breaks;
@@ -91,8 +91,8 @@ struct SliceEvent {
   float duration;  // In steps.
   // In steps. From the next hit, turns back and fades out for this long.
   float tail;
-  // The filter stays open at -1. Then: closes, opens and closes, and opens at 1,
-  // during this number of steps.
+  // Untouched at -1. Then: a low-pass filter closes, folds come and go, and a
+  // high-pass filter closes at 1, during this number of steps.
   float shape;
   float sweep;
   bool infinite;  // Until the next step, which may prolong it.

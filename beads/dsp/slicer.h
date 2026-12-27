@@ -49,6 +49,10 @@ namespace beads {
 // previous bar, or beat.
 const int kMinFallbackLoop = kStepsPerBeat;
 
+// Folds are the sine of the sample multiplied by this, up to 3 * pi / 2.
+const float kFoldGain = 6.0f;
+const float kFoldLimit = 4.712389f;
+
 class Slicer {
  public:
   Slicer() { }
@@ -163,22 +167,29 @@ class Slicer {
     int64_t end;
   };
 
-  // Two one-pole low-pass filters in a row. The cutoff frequency moves twice, for
-  // the same time.
+  // Two one-pole filters in a row, which close in two equal halves. Before them,
+  // a wavefolder: its amount goes up, then down.
   struct Filter {
-    Filter() : active(false), sweep(0), last(false), duration(0),
-        coefficient(1.0f) {
-      ratio[0] = ratio[1] = target[0] = target[1] = 1.0f;
+    Filter() : active(false), high_pass(false), sweep(0), last(false),
+        duration(0), coefficient(1.0f), ratio(1.0f), fold(0.0f),
+        fold_increment(0.0f) {
+      target[0] = target[1] = 1.0f;
       state[0].l = state[0].r = state[1].l = state[1].r = 0.0f;
+      previous.l = previous.r = folded.l = folded.r = 0.0f;
     }
     bool active;
-    int sweep;  // Samples left in this movement.
+    bool high_pass;
+    int sweep;  // Samples left in this half.
     bool last;
     int duration;
     float coefficient;
-    float ratio[2];
+    float ratio;
     float target[2];
+    float fold;
+    float fold_increment;
     FloatFrame state[2];
+    FloatFrame previous;  // The last sample, and what folding added to it.
+    FloatFrame folded;
   };
 
   struct Voice {
@@ -426,61 +437,110 @@ class Slicer {
     StartVoice(v);
   }
 
-  // The shapes printed around the knob, and what is between them.
+  // From left to right: untouched, a low-pass filter which closes, folds which
+  // come and go, a high-pass filter which closes, and what is between them.
   inline void StartFilter(Filter* f, float shape, float duration) const {
     // Fully counter-clockwise, 10 o'clock, 2 o'clock, fully clockwise.
     const float position[] = { 0.02f, 0.3f, 0.7f, 1.0f };
-    // How dark at the beginning, in the middle, and at the end.
-    const float darkness[][3] = {
-      { 0.0f, 0.0f, 0.0f },
-      { 0.0f, 0.5f, 1.0f },
-      { 1.0f, 0.0f, 1.0f },
-      { 1.0f, 0.5f, 0.0f }
-    };
     const float x = std::min(0.5f * shape + 0.5f, 1.0f);
     if (x <= position[0]) {
       return;
     }
-    int i = 0;
-    while (i < 2 && x > position[i + 1]) {
-      ++i;
+    // How closed the filter is at the end, and how much it folds in the middle.
+    float closed;
+    float fold = 0.0f;
+    f->high_pass = x > position[2];
+    if (x < position[1]) {
+      closed = (x - position[0]) / (position[1] - position[0]);
+    } else if (!f->high_pass) {
+      fold = (x - position[1]) / (position[2] - position[1]);
+      closed = 1.0f - fold;
+    } else {
+      closed = (x - position[2]) / (position[3] - position[2]);
+      fold = 1.0f - closed;
     }
-    const float t = (x - position[i]) / (position[i + 1] - position[i]);
-    // From fully open to 200 Hz, in semitones: 2 * pi * 200 / sample_rate.
-    const float range = sample_rate_ > 40000.0f
-        ? -63.06f : (sample_rate_ > 28000.0f ? -56.04f : -51.06f);
-    float pitch[3];
-    for (int j = 0; j < 3; ++j) {
-      pitch[j] = range * (darkness[i][j] + \
-          (darkness[i + 1][j] - darkness[i][j]) * t);
-    }
+
+    // The coefficients of the open filter and of the closed one, in semitones:
+    // from fully open to 200 Hz, or from 20 Hz to 3 kHz.
+    const int rate = sample_rate_ > 40000.0f ? 2 : (sample_rate_ > 28000.0f);
+    const float low_pass[] = { -51.06f, -56.04f, -63.06f };
+    const float high_pass[][2] = {
+      { -91.0f, -10.5f }, { -95.9f, -14.0f }, { -103.1f, -19.5f }
+    };
+    const float open = f->high_pass ? high_pass[rate][0] : 0.0f;
+    const float range = f->high_pass
+        ? high_pass[rate][1] - open : low_pass[rate];
+
     f->active = true;
     f->duration = f->sweep = std::max(int(0.5f * duration), 16);
     f->last = false;
-    f->coefficient = stmlib::SemitonesToRatio(pitch[0]);
+    f->coefficient = stmlib::SemitonesToRatio(open);
+    // It closes at a constant rate, in octaves.
+    const float half = 0.5f * range * closed;
     for (int j = 0; j < 2; ++j) {
-      f->target[j] = pitch[j + 1] > -0.01f
-          ? 1.0f : stmlib::SemitonesToRatio(pitch[j + 1]);
-      // The exponential of a small number.
-      const float y = (pitch[j + 1] - pitch[j]) * 0.0577623f / \
-          float(f->duration);
-      f->ratio[j] = 1.0f + y + 0.5f * y * y;
+      f->target[j] = stmlib::SemitonesToRatio(open + half * float(j + 1));
     }
+    // The exponential of a small number.
+    const float y = half * 0.0577623f / float(f->duration);
+    f->ratio = 1.0f + y + 0.5f * y * y;
+    f->fold = 0.0f;
+    f->fold_increment = fold / float(f->duration);
+  }
+
+  // What folding adds to a sample. Quiet samples are amplified, and loud ones are
+  // folded once at most.
+  static inline float FoldedPart(float x, float amount, float limit) {
+    const float folded = std::min(std::max(x, -limit), limit);
+    const float u = kFoldGain * amount * folded;
+    const float v = u * u;
+    // sin(u) / u
+    const float sine = 1.0f + v * (-1.6666667e-1f + v * (8.3333333e-3f + \
+        v * (-1.9841270e-4f + v * (2.7557319e-6f + v * (-2.5052108e-8f + \
+        v * 1.6059044e-10f)))));
+    return (1.0f + amount) * folded * sine - x;
+  }
+
+  // Twice as many samples are folded, against aliasing.
+  static inline void Fold(Filter* f, FloatFrame* s) {
+    const float limit = kFoldLimit / (kFoldGain * f->fold);
+    FloatFrame half;
+    half.l = FoldedPart(0.5f * (s->l + f->previous.l), f->fold, limit);
+    half.r = FoldedPart(0.5f * (s->r + f->previous.r), f->fold, limit);
+    FloatFrame full;
+    full.l = FoldedPart(s->l, f->fold, limit);
+    full.r = FoldedPart(s->r, f->fold, limit);
+    f->previous = *s;
+    s->l += 0.5f * half.l + 0.25f * (full.l + f->folded.l);
+    s->r += 0.5f * half.r + 0.25f * (full.r + f->folded.r);
+    f->folded = full;
   }
 
   static inline void ProcessFilter(Filter* f, FloatFrame* s) {
     if (f->sweep) {
-      f->coefficient *= f->ratio[f->last];
+      f->coefficient *= f->ratio;
+      f->fold += f->fold_increment;
       if (!--f->sweep) {
         f->coefficient = f->target[f->last];
         if (!f->last) {
           f->last = true;
           f->sweep = f->duration;
+          f->fold_increment = -f->fold_increment;
+        } else {
+          f->fold = 0.0f;
         }
       }
     }
+    if (f->fold > 0.0f) {
+      Fold(f, s);
+    }
     const float c = std::min(f->coefficient, 1.0f);
     f->state[0] += (*s - f->state[0]) * c;
+    if (f->high_pass) {
+      *s -= f->state[0];
+      f->state[1] += (*s - f->state[1]) * c;
+      *s -= f->state[1];
+      return;
+    }
     f->state[1] += (f->state[0] - f->state[1]) * c;
     *s = f->state[1];
     if (!f->sweep && c == 1.0f) {

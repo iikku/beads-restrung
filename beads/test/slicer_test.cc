@@ -544,7 +544,15 @@ float LowAndHigh(long t, const Rig& r) {
       0.2 * sin(fmod(x * 4000.0, 1.0) * 2 * M_PI));
 }
 
-// SHAPE follows the panel: open, closes, opens and closes, opens.
+double Rms(const vector<float>& x, long from, long to) {
+  double energy = 0.0;
+  for (long i = from; i < to; ++i) {
+    energy += x[i] * x[i];
+  }
+  return sqrt(energy / (to - from));
+}
+
+// SHAPE: untouched, the highs go, folds come and go, the lows go.
 void TestShape() {
   test_checker.Start("TestShape");
   for (int media = 0; media < 4; ++media) {
@@ -557,43 +565,56 @@ void TestShape() {
       r.Run(9.0);
       const long beat = r.pulses[64] + long(r.rate() * 0.0045);
       const long part = long(r.rate() * 0.1);
-      const double high = 4000.0 / r.rate();
-      double level[5];
+      double high[5];
+      double low[5];
       for (int j = 0; j < 5; ++j) {
-        if (media) {
-          level[j] = Level(r.out, beat + part * j, beat + part * (j + 1), high) /
-              (0.2 * kWet);
-        } else {
-          // The wow and flutter spread the energy: measure all that is high.
-          double energy = 0.0;
-          for (long k = beat + part * j + 60; k < beat + part * (j + 1) - 60;
-              ++k) {
-            const double d = r.out[k] - 2.0 * r.out[k - 1] + r.out[k - 2];
-            energy += d * d;
-          }
-          level[j] = sqrt(energy / (part - 120));
-        }
+        // The wow and flutter spread the energy of the lowest quality: only
+        // compare it with itself.
+        high[j] = Level(r.out, beat + part * j, beat + part * (j + 1),
+            4000.0 / r.rate()) / (0.2 * kWet);
+        low[j] = Level(r.out, beat + part * j, beat + part * (j + 1),
+            100.0 / r.rate()) / (0.2 * kWet);
       }
-      const double bass = Level(r.out, beat, beat + 5 * part, 100.0 / r.rate()) /
-          (0.2 * kWet);
       printf("Quality %d, SHAPE %.1f: 4kHz %.3f %.3f %.3f %.3f %.3f, "
-          "100Hz %.2f\n", media, 0.1 * i, level[0], level[1], level[2],
-          level[3], level[4], bass);
-      CHECK(r.Peak(0, r.t) < 0.4f && bass > 0.55);
-      const double loudest = *max_element(level, level + 5);
-      for (int j = 1; j < 5; ++j) {
-        if (i == 0) CHECK(level[j] > 0.5 * loudest);
-        if (i == 3) CHECK(level[j] < level[j - 1]);
-        if (i == 10) CHECK(level[j] > level[j - 1]);
+          "100Hz %.3f %.3f %.3f %.3f %.3f\n", media, 0.1 * i, high[0], high[1],
+          high[2], high[3], high[4], low[0], low[1], low[2], low[3], low[4]);
+      CHECK(r.Peak(0, r.t) < 0.5f);
+      for (int j = 0; j < 5; ++j) {
+        if (i == 0) CHECK(low[j] > 0.95 && (!media || high[j] > 0.98));
+        if (i == 3) CHECK(low[j] > 0.55 && (!media || !j || high[j] < high[j - 1]));
+        if (i == 10) CHECK(!j || low[j] < low[j - 1]);
+        if (i == 10 && media) CHECK(high[j] > 0.5);
       }
-      if (i == 3) CHECK(level[4] < 0.1 * level[0]);
-      if (i == 10) CHECK(level[0] < 0.1 * level[4]);
-      if (i == 7) {
-        CHECK(level[2] == loudest);
-        CHECK(level[0] < 0.2 * loudest && level[4] < 0.2 * loudest);
-        CHECK(level[1] < loudest && level[1] > level[0]);
+      if (i == 3) CHECK(high[4] < 0.05);
+      if (i == 10) CHECK(low[0] > 0.8 && low[4] < 0.05);
+    }
+
+    // Folds add harmonics, most of all in the middle, at about the same level.
+    if (!media) {
+      continue;
+    }
+    for (int i = 0; i < 3; ++i) {
+      Rig r(media, false, 120.0);
+      r.source = &Sine;
+      r.p.density = 0.267f;
+      r.p.shape = 0.2f + 0.2f * float(i);
+      r.Run(9.0);
+      const long beat = r.pulses[64] + long(r.rate() * 0.0045);
+      const long part = long(r.rate() * 0.1);
+      double harmonic[5];
+      for (int j = 0; j < 5; ++j) {
+        harmonic[j] = Level(r.out, beat + part * j, beat + part * (j + 1),
+            330.0 / r.rate()) / (0.4 * kWet);
       }
-      if (i == 0 && media) CHECK(level[0] > 0.98 && level[4] > 0.98);
+      const double level = Rms(r.out, beat, beat + 5 * part) /
+          (0.4 * kWet * sqrt(0.5));
+      printf("Quality %d, SHAPE %.1f: 3rd harmonic %.3f %.3f %.3f %.3f %.3f, "
+          "level %.2f\n", media, 0.6 + 0.1 * i, harmonic[0], harmonic[1],
+          harmonic[2], harmonic[3], harmonic[4], level);
+      CHECK(harmonic[2] > harmonic[1] && harmonic[1] > harmonic[0]);
+      CHECK(harmonic[2] > harmonic[3] && harmonic[3] > harmonic[4]);
+      CHECK(level > 0.6 && level < 1.6);
+      if (i == 1) CHECK(harmonic[2] > 0.25);
     }
   }
   // The whole movement fits in the slice, whatever its length.
@@ -603,7 +624,7 @@ void TestShape() {
     r.p.density = 0.267f;
     // One step, then two.
     r.p.size = 0.05f + 0.95f * 0.7f * (3.0f + i) / 5.0f;
-    r.p.shape = 1.0f;
+    r.p.shape = -0.4f;
     r.Run(9.0);
     const long beat = r.pulses[64] + 216;
     const long length = 6000 << i;
@@ -611,10 +632,11 @@ void TestShape() {
     const double last = Level(r.out, beat + length * 3 / 4 - 96, beat + length - 96,
         1.0 / 12.0);
     printf("Slice of %ld samples: 4kHz %.3f to %.3f\n", length, first, last);
-    CHECK(first < 0.01 && last > 0.08);
+    CHECK(first > 0.08 && last < 0.01);
     CHECK(r.Peak(beat + length + 300, beat + 24000 - 300) == 0.0f);
   }
-  // No frequency which isn't in the source.
+  // The filters add no frequency which isn't in the source. The folds only add
+  // the odd harmonics of a lone note.
   const float shapes[] = { -0.4f, 0.4f, 1.0f };
   for (int i = 0; i < 3; ++i) {
     Rig r(Processor::MEDIA_DIGITAL, false, 120.0);
@@ -623,10 +645,16 @@ void TestShape() {
     r.p.size = 1.0f;
     r.p.shape = shapes[i];
     r.Run(9.0);
-    for (int k = 2; k < 40; ++k) {
-      CHECK(Level(r.out, r.pulses[64] + 2000, r.pulses[68] - 2000,
-          110.0 * k / 48000.0) < 0.003);
+    double worst = 0.0;
+    for (int k = 3; k < 80; ++k) {
+      if (i == 1 && k % 4 == 2) {
+        continue;
+      }
+      worst = max(worst, Level(r.out, r.pulses[64] + 2000, r.pulses[68] - 2000,
+          55.0 * k / 48000.0));
     }
+    printf("SHAPE %.1f: other frequencies %.4f\n", 0.5 + 0.5 * shapes[i], worst);
+    CHECK(worst < 0.003);
   }
 }
 
