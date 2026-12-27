@@ -63,7 +63,8 @@ struct SliceParameters {
   // Infinite at both ends.
   float size;
   float shape;  // Of the movement of the filter: see SliceEvent.
-  // Negative: only reads the end of the loop. Positive: gets stuck on a beat.
+  // Negative: only reads the end of the loop. Positive: gets stuck on a beat, then
+  // stutters.
   float breaks;
   SliceModulation order_modulation;  // Moves by steps, up to one loop.
   SliceModulation size_modulation;
@@ -96,6 +97,8 @@ struct SliceEvent {
   float sweep;
   bool infinite;  // Until the next step, which may prolong it.
   bool reverse;
+  // From the same recording as the previous hit, even if there is a newer one.
+  bool again;
 };
 
 // Goes smoothly to a new random value once per bar.
@@ -200,10 +203,20 @@ class SliceSequencer {
   void SelectWindow(int loop, float amount);
   void SelectStuckBeat(int long_step, int slice, bool reverse, float amount);
   void RepeatStuckBeat(int step, int loop, float shape);
+  void SelectStutter(int step, float size, float amount);
+  void Stutter(int long_step, bool looping, float shape);
+  void Hit(
+      int long_step,
+      int hits,
+      int slice,
+      float size,
+      float shape,
+      bool stutter);
   int Reorder(int step, int loop, float order) const;
   int Shuffle(int step, int size) const;
   void Loop(int long_step, int slice, bool reverse);
   void Hold();
+  int Advance();
   void Continue();
 
   int rhythm_;
@@ -235,6 +248,12 @@ class SliceSequencer {
   uint32_t stuck_random_;
   const char* stuck_pattern_;
   bool stuck_reverse_;
+
+  // What is left of the stutter. NULL when there is none.
+  const char* stutter_pattern_;
+  int stutter_slice_;
+  float stutter_size_;
+  bool stutter_infinite_;
 
   int num_events_;
   SliceEvent event_[MAX_EVENTS];

@@ -47,7 +47,7 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 | TIME (ORDER) | More and more recent, by whole beats, down to one beat ago | As recorded, one loop ago | Reorders each bar: five areas, from mild to wild |
 | SIZE | Longer, reversed; from about 8 o'clock, rings under the next hits | 1/8 of a sixteenth | Longer; lasts until the next hit at about half past 3, then rings under the next hits |
 | SHAPE | Fully left: untouched. 10 o'clock: gets darker | Half dark, brighter in the middle, then dark | 2 o'clock: dark, open in the middle, dark. Fully right: gets brighter |
-| PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer |
+| PITCH (BREAKS) | Only the last half of the loop plays, then the last quarter, and so on | Off | Gets stuck on a beat, for longer and longer; from 3 o'clock, hits stutter |
 
 ### Order
 
@@ -77,14 +77,19 @@ While frozen, a shorter setting repeats the end of the recording, and a longer o
 
 - The recording goes on, so new audio comes with each loop. Use FREEZE to keep the same. Shorter loops have fewer, wider areas. The knob takes effect on the next beat.
 - DENSITY, TIME, SIZE and SHAPE work as usual, on what is left of the loop. TIME moves and reorders within it.
-- **Right of noon:** the last beat of every 4 bars gets stuck: it is caught and repeated, in time. There are four areas:
+- **From noon to 3 o'clock:** the last beat of every 4 bars gets stuck: it is caught and repeated, in time. There are four areas:
   1. during that beat only
   2. during the next bar too
   3. during the next 2 bars too
-  4. at once, on the next beat, until the knob is turned back
+  4. at once, on the next beat, until the knob is moved to another area
 - The caught beat is played whole, in halves or in quarters. The last beat of each bar is a variation in shorter pieces, sometimes backwards. The SEED button deals new ones.
 - **The recording is paused while stuck,** as with FREEZE, so that the beat isn't replaced. It starts again for the end, back in time with the clock. Steps which are missing from the recording are replaced by the same ones of another bar or beat for one loop.
 - It replaces the hits and plays without gaps, whatever SIZE is.
+- **From 3 o'clock to the end:** hits stutter. At first 4 hits out of 10 do, and all of them fully clockwise. There are two kinds:
+  - **Longer:** the hit is played 2 or 3 times, once per sixteenth.
+  - **Speeding up:** once, then twice, then 4 times per sixteenth, over 3 or 4 sixteenths. There are hardly any at 3 o'clock, and nothing else fully clockwise.
+- A stutter replaces the hits which come during it, and ends with the bar. Its pieces follow each other without gaps, and the last one lasts as long as SIZE says. The recording goes on.
+- Stutters come back on the same hits in each bar. The SEED button deals new ones.
 - Pieces never repeat faster than 35 times per second, which would sound like a note.
 - Both sides also work on the plain loop (DENSITY at noon, SIZE at either end).
 
@@ -149,7 +154,7 @@ The slow LFO comes from the delay mode of the original firmware, but follows the
   3. Beyond: when the next hit comes, the slice turns back and fades out under it, for up to twice the time between two hits. Forward slices ring backwards, reversed ones ring forwards. At most 3 slices are heard at the same time, a bit lower so that they are not louder together.
 - The tails are shorter when the loop fills almost all of the memory, or close to the end of a frozen recording.
 - **Plain loop:** with DENSITY at noon and SIZE fully left or right, the loop plays straight, forwards or in reverse, from the next beat. SHAPE has no effect then.
-- **SEED button:** with a clock patched, a press changes the variations when stuck and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
+- **SEED button:** with a clock patched, a press changes the variations when stuck, the stutters and the shuffled order, and swaps some slices. Holding it for 1 s restores the original pattern.
 - **FREEZE:** keeps the recording. Only the delay of FEEDBACK works while frozen.
 - **[A]:** a short press changes the quality, which clears the recording.
 - **Input gain:** hold **[A]** and turn **FEEDBACK**, from 0 dB (fully left) to +32 dB. It is always set by hand, never automatically, and it is saved. The quality LED goes from green to red while you turn. The knob sets the gain directly, so it jumps to the position of the knob when you start turning. When too loud, the tapes saturate, and the other two qualities clip.

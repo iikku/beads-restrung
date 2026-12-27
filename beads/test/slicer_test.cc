@@ -971,13 +971,15 @@ void TestOrder() {
   CHECK(ok);
 }
 
+const float kStuckForGood = 0.55f;
+
 // PITCH on the right: stuck on a beat, beyond the end of the bar.
 void TestStuck() {
   test_checker.Start("TestStuck");
   SliceSequencer s;
   s.Init();
   SliceParameters p = Neutral();
-  p.breaks = 1.0f;
+  p.breaks = kStuckForGood;
   // Not before something has been recorded.
   for (int i = 0; i < 16; ++i) {
     s.StartStep(i, 16, false, p);
@@ -988,7 +990,7 @@ void TestStuck() {
   for (int setting = 0; setting < 4; ++setting) {
     s.Init();
     s.set_recorded(true);
-    p.breaks = 0.05f + 0.95f * (float(setting) + 0.5f) / 4.0f;
+    p.breaks = 0.05f + 0.57f * (float(setting) + 0.5f) / 4.0f;
     vector<float> all[4];
     for (int pass = 0; pass < 4; ++pass) {
       if (pass == 3) s.Mutate();
@@ -1034,7 +1036,7 @@ void TestStuck() {
   s.StartStep(0, 16, false, p);
   CHECK(!s.recording_paused() && s.event(0).slice == 0);
   // Never fast enough to sound like a note.
-  p.breaks = 1.0f;
+  p.breaks = kStuckForGood;
   for (double bpm = 40.0; bpm < 260.0; bpm += 7.0) {
     const float step = 15.0f / bpm;
     s.set_step_duration(step);
@@ -1059,7 +1061,7 @@ void TestStuck() {
       r.p.density = i == 1 ? 0.5f : 0.148f;
       r.p.size = i == 1 ? 1.0f : 0.76f;
       r.Run(32.0 + 0.125 * 4 - 0.02);
-      r.p.breaks = 1.0f;
+      r.p.breaks = kStuckForGood;
       r.Run(20.0);
       int stuck = 0;
       int other = 0;
@@ -1103,6 +1105,128 @@ float LongHits(long t, const Rig& r) {
 int HeardLong(const Rig& r, size_t i) {
   return int((r.Peak(r.pulses[i], r.pulses[i] + 1500) / kWet - 0.1f) /
       0.005f + 0.5f);
+}
+
+// Stutters replace the hits, without gaps, and come back in each bar.
+void TestStutter() {
+  test_checker.Start("TestStutter");
+  SliceSequencer s;
+  SliceParameters p = Neutral();
+  float previous_share = 0.0f;
+  for (int setting = 0; setting < 5; ++setting) {
+    p.breaks = 0.63f + 0.37f * float(setting) / 4.0f;
+    int hits = 0;
+    int repeated = 0;
+    int fast = 0;
+    s.Init();
+    s.set_recorded(true);
+    s.set_step_duration(0.125f);
+    for (int bar = 0; bar < 200; ++bar) {
+      vector<float> passes[2];
+      for (int pass = 0; pass < 2; ++pass) {
+        float end = 0.0f;
+        for (int i = 0; i < 16; ++i) {
+          s.StartStep(i, 16, false, p);
+          CHECK(!s.recording_paused());
+          for (int j = 0; j < s.num_events(); ++j) {
+            const SliceEvent& e = s.event(j);
+            CHECK(e.type == SLICE_EVENT_HIT);
+            CHECK(fabsf(float(i) + e.time - end) < 1e-5f);
+            // SEED also swaps slices.
+            CHECK(bar || e.again || e.slice == i);
+            end = float(i) + e.time + e.duration;
+            passes[pass].push_back(float(i) + e.time);
+            passes[pass].push_back(e.slice);
+            ++hits;
+            repeated += e.again;
+            fast += e.duration < 0.9f;
+          }
+        }
+        CHECK(fabsf(end - 16.0f) < 1e-5f);
+      }
+      CHECK(passes[0] == passes[1]);
+      s.Mutate();
+    }
+    const float share = float(repeated) / float(hits);
+    printf("Stutter %d: %d hits, %.2f repeated, %.2f fast\n", setting, hits,
+        share, float(fast) / float(hits));
+    CHECK(share > previous_share && (setting || fast * 10 < hits));
+    previous_share = share;
+  }
+
+  // Any rhythm, size and tempo: never fast enough to sound like a note, and the
+  // hits before and after a stutter are not missing.
+  for (int i = 0; i < 3000; ++i) {
+    p.density = Random::GetFloat();
+    p.size = 2.0f * Random::GetFloat() - 1.0f;
+    p.breaks = 0.63f + 0.37f * Random::GetFloat();
+    const float step = 15.0f / (40.0f + 220.0f * Random::GetFloat());
+    s.Init();
+    s.set_step_duration(step);
+    SliceSequencer reference;
+    reference.Init();
+    SliceParameters q = p;
+    q.breaks = 0.0f;
+    float end = -1.0f;  // Of the last stutter, or of the plain loop.
+    for (int j = 0; j < 64; ++j) {
+      s.StartStep(j, 16, false, p);
+      reference.StartStep(j, 16, false, q);
+      const bool stutters = s.num_events() && s.event(s.num_events() - 1).again
+          && s.event(0).type == SLICE_EVENT_HIT;
+      CHECK(!stutters || float(s.num_events()) / step <= 35.01f);
+      CHECK(!reference.num_events() || s.num_events() ||
+          end >= float(j + 1) - 1e-4f);
+      for (int k = 0; k < s.num_events(); ++k) {
+        const SliceEvent& e = s.event(k);
+        CHECK(!k || e.time > s.event(k - 1).time);
+        CHECK(e.duration > 0.0f && e.slice >= 0 && e.slice < 16);
+        end = float(j) + e.time + e.duration;
+      }
+    }
+  }
+
+  // As heard: the hit which was recorded one loop before the stutter, and not
+  // the one which has just replaced it. The plain loop then goes on in time.
+  for (int media = 0; media < 4; ++media) {
+    for (int i = 0; i < 4; ++i) {
+      Rig r(media, true, 150.0);
+      r.source = &LongHits;
+      r.p.density = i & 1 ? 0.5f : 0.148f;
+      r.p.size = i & 1 ? 1.0f : 0.76f;
+      r.p.breaks = i & 2 ? 1.0f : 0.7f;
+      r.Run(20.0);
+      s.Init();
+      s.set_recorded(true);
+      s.set_step_duration(0.1f);
+      int right = 0;
+      int wrong = 0;
+      int repeats = 0;
+      int source = 0;
+      int worst = 0;
+      for (size_t j = 0; j + 1 < r.pulses.size(); ++j) {
+        s.StartStep(j % 256, 16, false, r.p);
+        if (!s.num_events() || s.event(0).time > 0.0f) {
+          continue;
+        }
+        if (!s.event(0).again) {
+          source = j;
+        } else {
+          ++repeats;
+        }
+        if (j >= 40) {
+          const int error = abs(HeardLong(r, j) - (source - 16) % 128);
+          // Vintage and tape change the levels a bit. The newer recording is 16
+          // away.
+          worst = max(worst, error);
+          ++(error <= (media == Processor::MEDIA_DIGITAL ? 0 : 10)
+              ? right : wrong);
+        }
+      }
+      printf("Quality %d, %d: %d repeats, right %d, wrong %d, "
+          "largest error %d\n", media, i, repeats, right, wrong, worst);
+      CHECK(repeats > 20 && right > 50 && wrong == 0);
+    }
+  }
 }
 
 void TestLongLoops() {
@@ -1460,6 +1584,7 @@ int main() {
   TestAttenurandomizers();
   TestOrder();
   TestStuck();
+  TestStutter();
   TestLongLoops();
   TestWindow();
   TestTransparency();

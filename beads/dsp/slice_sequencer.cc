@@ -73,7 +73,10 @@ enum RandomPurpose {
   RANDOM_MUTATION,
   RANDOM_SLICE,
   RANDOM_SHUFFLE,
-  RANDOM_STUCK
+  RANDOM_STUCK,
+  RANDOM_STUTTER,
+  RANDOM_STUTTER_KIND,
+  RANDOM_STUTTER_LENGTH
 };
 
 // The proportion of steps which play another slice after a mutation.
@@ -92,6 +95,17 @@ const int kNumStuckPatterns = 4;
 const char* const kStuckBeats[] = { "1...", "1.1.", "1...", "1111" };
 const char* const kStuckEnds[] = { "1124", "1.24", "2224", "1244" };
 const float kReversedEnds = 0.25f;
+
+// Getting stuck takes this part of the travel, and stutters the rest.
+const float kStuckTravel = 0.6f;
+
+// A hit is repeated for a few steps, instead of the next ones. The number of
+// repeats in each step; the last one goes on during the dots.
+const char* const kLongStutters[] = { "11", "111" };
+const char* const kFastStutters[] = { "124", "1.24" };
+
+// The proportion of hits which stutter, at first.
+const float kFewestStutters = 0.4f;
 
 // The longest time between two hits, in steps.
 const int kMaxGap = 32;
@@ -189,6 +203,10 @@ void SliceSequencer::Init() {
   stuck_random_ = 0;
   stuck_pattern_ = kStuckBeats[0];
   stuck_reverse_ = false;
+  stutter_pattern_ = NULL;
+  stutter_slice_ = 0;
+  stutter_size_ = 0.0f;
+  stutter_infinite_ = false;
   num_events_ = 0;
   for (int i = 0; i < 4; ++i) {
     lfo_[i].Init();
@@ -273,11 +291,12 @@ void SliceSequencer::SelectStuckBeat(
     int long_step, int slice, bool reverse, float amount) {
   const bool was_stuck = stuck_;
   stuck_ = false;
-  if (!recorded_ || amount <= 0.0f || Amount(amount) == 0.0f) {
+  const float travel = Amount(amount) / kStuckTravel;
+  if (!recorded_ || amount <= 0.0f || travel == 0.0f || travel >= 1.0f) {
     return;
   }
   const int setting = min(
-      int(Amount(amount) * float(kNumStuckSettings)), kNumStuckSettings - 1);
+      int(travel * float(kNumStuckSettings)), kNumStuckSettings - 1);
   stuck_steps_left_ = kStuckForever;
   if (setting < kNumStuckSettings - 1) {
     stuck_steps_left_ = kStuckLengths[setting] - \
@@ -336,6 +355,77 @@ void SliceSequencer::RepeatStuckBeat(int step, int loop, float shape) {
     e->sweep = e->duration;
     e->infinite = false;
     e->reverse = stuck_reverse_;
+    e->again = false;
+  }
+}
+
+// Called on a hit. Stutters are part of the pattern, and end with the bar.
+void SliceSequencer::SelectStutter(int step, float size, float amount) {
+  const float x = (Amount(amount) - kStuckTravel) / (1.0f - kStuckTravel);
+  if (amount <= 0.0f || x < 0.0f ||
+      Random(step, RANDOM_STUTTER) >=
+          kFewestStutters + (1.0f - kFewestStutters) * x) {
+    return;
+  }
+  // More and more of them speed up.
+  const bool fast = Random(step, RANDOM_STUTTER_KIND) < x;
+  const int length = Random(step, RANDOM_STUTTER_LENGTH) < 0.5f ? 0 : 1;
+  const char* pattern = fast ? kFastStutters[length] : kLongStutters[length];
+  int steps = 0;
+  while (pattern[steps]) {
+    ++steps;
+  }
+  if (steps > kStepsPerBar - step) {
+    // Only the end.
+    pattern += steps - (kStepsPerBar - step);
+    if (*pattern == '.') {
+      pattern = kFastStutters[0];
+    }
+  }
+  if (pattern[0] == '1' && !pattern[1]) {
+    return;
+  }
+  stutter_pattern_ = pattern;
+  stutter_size_ = size;
+  stutter_infinite_ = infinite_;
+}
+
+// One step of a stutter, without gaps. Its last piece lasts as long as the hit
+// would have.
+void SliceSequencer::Stutter(int long_step, bool looping, float shape) {
+  const char c = *stutter_pattern_++;
+  int steps = 1;
+  while (stutter_pattern_[steps - 1] == '.') {
+    ++steps;
+  }
+  if (!*stutter_pattern_) {
+    stutter_pattern_ = NULL;
+  }
+  if (c == '.') {
+    return;
+  }
+  int repeats = c - '0';
+  while (repeats > max_repeats_) {
+    repeats >>= 1;
+  }
+  if (!stutter_pattern_ && !looping) {
+    infinite_ = stutter_infinite_;
+    Hit(long_step, repeats, stutter_slice_, stutter_size_, shape, true);
+    return;
+  }
+  for (int i = 0; i < repeats; ++i) {
+    SliceEvent* e = &event_[num_events_++];
+    e->type = SLICE_EVENT_HIT;
+    e->time = float(i) / float(repeats);
+    e->slice = stutter_slice_;
+    e->start = 0.0f;
+    e->duration = float(steps) / float(repeats);
+    e->tail = 0.0f;
+    e->shape = shape;
+    e->sweep = e->duration;
+    e->infinite = false;
+    e->reverse = stutter_size_ < 0.0f;
+    e->again = true;
   }
 }
 
@@ -407,12 +497,18 @@ void SliceSequencer::Loop(int long_step, int slice, bool reverse) {
   Continue();
 }
 
-// Prolongs what was played during the previous step.
-void SliceSequencer::Continue() {
+// Finds which slice has been reached. Returns by how many it has moved.
+int SliceSequencer::Advance() {
   const int steps = int(held_position_ + 0.001f);
   held_position_ = max(held_position_ - float(steps), 0.0f);
   held_slice_ += held_reverse_ ? window_ - steps % window_ : steps;
   held_slice_ = window_start_ + held_slice_ % window_;
+  return steps;
+}
+
+// Prolongs what was played during the previous step.
+void SliceSequencer::Continue() {
+  const int steps = Advance();
 
   SliceEvent* e = &event_[num_events_++];
   e->type = held_type_ == SLICE_EVENT_LOOP
@@ -426,6 +522,8 @@ void SliceSequencer::Continue() {
   e->sweep = 0.0f;
   e->infinite = true;
   e->reverse = held_reverse_;
+  // After a stutter, a slice may start in the middle of a step.
+  e->again = held_type_ == SLICE_EVENT_HIT && steps == 0;
 }
 
 void SliceSequencer::StartStep(
@@ -481,6 +579,7 @@ void SliceSequencer::StartStep(
   recording_paused_ = false;
   if (restarted || !audible) {
     stuck_ = false;
+    stutter_pattern_ = NULL;
   }
   if (audible && (step % kStepsPerBeat == 0 || restarted)) {
     SelectStuckBeat(long_step, slice, reverse, breaks);
@@ -489,8 +588,26 @@ void SliceSequencer::StartStep(
       p.shape, p.shape_modulation, lfo_[2], hits > 0 || stuck_);
   if (stuck_) {
     // What was held goes on afterwards.
+    stutter_pattern_ = NULL;
     RepeatStuckBeat(step, loop, shape);
     return;
+  }
+
+  if (stutter_pattern_) {
+    Stutter(long_step, looping, shape);
+    return;
+  }
+
+  if (looping && held_ && held_type_ == SLICE_EVENT_LOOP && step % 2 == 0) {
+    // Any 1/8 of the plain loop, which goes on in the background.
+    Advance();
+    SelectStutter(step, held_reverse_ ? -1.0f : 1.0f, breaks);
+    if (stutter_pattern_) {
+      stutter_slice_ = held_slice_;
+      Stutter(long_step, true, shape);
+      event_[0].again = false;
+      return;
+    }
   }
 
   if (!hits) {
@@ -506,6 +623,26 @@ void SliceSequencer::StartStep(
     slice = window_start_ + slice % window_;
   }
 
+  SelectStutter(step, size, breaks);
+  if (stutter_pattern_) {
+    held_ = false;
+    stutter_slice_ = slice;
+    Stutter(long_step, false, shape);
+    event_[0].again = false;
+    return;
+  }
+  Hit(long_step, hits, slice, size, shape, false);
+}
+
+// Plays a slice until the next hit, or less. When it stutters, each hit repeats
+// its beginning.
+void SliceSequencer::Hit(
+    int long_step,
+    int hits,
+    int slice,
+    float size,
+    float shape,
+    bool stutter) {
   // How long until the next hit.
   int gap = 1;
   while (gap < kMaxGap && !CountHits((long_step + gap) % kMaxLoopSteps)) {
@@ -525,21 +662,26 @@ void SliceSequencer::StartStep(
       ++octaves;
     }
     const float missing = max(1.0f - amount / kFullSize, 0.0f);
-    const float duration = max(
+    float duration = max(
         available * SemitonesToRatio(-12.0f * float(octaves) * missing),
         kShortestSlice);
+    const bool cut = stutter && i < hits - 1;
+    if (stutter) {
+      duration = cut ? interval : max(duration, interval);
+    }
     SliceEvent* e = &event_[num_events_++];
     e->type = SLICE_EVENT_HIT;
     e->time = float(i) * interval;
     e->slice = slice;
     // Hits on 1/32 and 1/64 play the slice in order.
-    e->start = float(i) * interval;
+    e->start = stutter ? 0.0f : float(i) * interval;
     e->duration = duration;
-    e->tail = kLongestTail * overlap * available;
+    e->tail = cut ? 0.0f : kLongestTail * overlap * available;
     e->shape = shape;
     e->sweep = duration;
-    e->infinite = infinite_;
-    e->reverse = reverse;
+    e->infinite = infinite_ && !cut;
+    e->reverse = size < 0.0f;
+    e->again = stutter;
   }
   Hold();
 }

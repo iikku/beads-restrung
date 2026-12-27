@@ -205,19 +205,22 @@
 <text x="553.9" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">2 bars</text>
 <rect x="589.5" y="518" width="45.0" height="46" fill="#e5e7eb" stroke="#ffffff" stroke-width="1.5"/>
 <text x="612.0" y="545.3" font-size="12" text-anchor="middle" fill="#1f2937">off</text>
-<rect x="634.5" y="518" width="106.9" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
-<text x="687.9" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
-<text x="687.9" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat</text>
-<rect x="741.4" y="518" width="106.9" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
-<text x="794.8" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
-<text x="794.8" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat + 1 bar</text>
-<rect x="848.2" y="518" width="106.9" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
-<text x="901.7" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck for</text>
-<text x="901.7" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat + 2 bars</text>
-<rect x="955.1" y="518" width="106.9" height="46" fill="#fdba74" stroke="#ffffff" stroke-width="1.5"/>
-<text x="1008.6" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck until</text>
-<text x="1008.6" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">turned back</text>
-<text x="162.0" y="580.0" font-size="12" text-anchor="start" fill="#5b6472">Left: only this end of the loop plays, over and over. Shown for a loop of 4 bars.  Right: catches the last beat of every 4 bars; in the last area, the next beat.</text>
+<rect x="634.5" y="518" width="64.1" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="666.6" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck</text>
+<text x="666.6" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">1 beat</text>
+<rect x="698.6" y="518" width="64.1" height="46" fill="#ffedd5" stroke="#ffffff" stroke-width="1.5"/>
+<text x="730.7" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck</text>
+<text x="730.7" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">+ 1 bar</text>
+<rect x="762.8" y="518" width="64.1" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="794.8" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck</text>
+<text x="794.8" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">+ 2 bars</text>
+<rect x="826.9" y="518" width="64.1" height="46" fill="#fed7aa" stroke="#ffffff" stroke-width="1.5"/>
+<text x="858.9" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stuck</text>
+<text x="858.9" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">for good</text>
+<rect x="891.0" y="518" width="171.0" height="46" fill="#fdba74" stroke="#ffffff" stroke-width="1.5"/>
+<text x="976.5" y="538.1" font-size="12" text-anchor="middle" fill="#1f2937">Stutters: longer</text>
+<text x="976.5" y="552.6" font-size="12" text-anchor="middle" fill="#1f2937">→ all speed up</text>
+<text x="162.0" y="580.0" font-size="12" text-anchor="start" fill="#5b6472">Left: only this end of the loop plays, over and over. Shown for a loop of 4 bars.  Right: the last beat of every 4 bars, or the next one (for good); then the hits.</text>
 <text x="16.0" y="632.0" font-size="16" text-anchor="start" fill="#1f2937" font-weight="700">FEEDBACK</text>
 <text x="16.0" y="649.0" font-size="11" text-anchor="start" fill="#5b6472">Delay</text>
 <text x="16.0" y="663.0" font-size="11" text-anchor="start" fill="#5b6472"></text>

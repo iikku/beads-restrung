@@ -78,6 +78,7 @@ class Slicer {
     next_event_ = 0;
     gate_ = 0;
     current_ = 0;
+    source_ = Slice();
     seam_ = INT64_MIN / 4;
     std::fill(&slice_[0], &slice_[kMaxLoopSteps], Slice());
     std::fill(&voice_[0], &voice_[NUM_VOICES], Voice());
@@ -356,8 +357,18 @@ class Slicer {
   }
 
   inline void StartEvent(const SliceEvent& e) {
-    if (!Find(e.slice)) {
+    const Slice* found = Find(e.slice);
+    if (!found) {
       return;
+    }
+    // A slice which is repeated for longer than a step has just been recorded
+    // again. Stay on the old one, unless it is about to be overwritten.
+    if (e.again && Available(source_) && (!e.reverse || frozen_ ||
+        written_ - source_.end + 2 * (source_.end - source_.start) <
+            capacity_ - 2 * fade_)) {
+      found = &source_;
+    } else if (e.type == SLICE_EVENT_HIT) {
+      source_ = *found;
     }
 
     if (e.type == SLICE_EVENT_HIT) {
@@ -372,6 +383,7 @@ class Slicer {
     }
 
     Voice v = PlanVoice(
+        found,
         e.slice,
         start,
         e.infinite ? 1.0f : e.duration,
@@ -495,6 +507,7 @@ class Slicer {
   // samples, and limits the time spent on the given number of steps when they
   // were recorded at a slower tempo. The slice must be available.
   inline Voice PlanVoice(
+      const Slice* s,
       int slice,
       float start,
       float steps,
@@ -502,7 +515,6 @@ class Slicer {
       bool reverse,
       bool infinite) const {
     Voice v;
-    const Slice* s = Find(slice);
     const float length = float(s->end - s->start);
     v.position = s->start + int64_t((reverse ? 1.0f - start : start) * length);
     v.direction = reverse ? -1 : 1;
@@ -570,6 +582,7 @@ class Slicer {
       } else {
         FadeOut(v, fade_);
         Voice next = PlanVoice(
+            Find(ended.next_slice),
             ended.next_slice,
             0.0f,
             ended.next_steps,
@@ -633,6 +646,7 @@ class Slicer {
   int next_event_;
   int gate_;
   int current_;  // The last voice started.
+  Slice source_;  // The one of the last hit.
 
   Slice slice_[kMaxLoopSteps];
   Voice voice_[NUM_VOICES];
