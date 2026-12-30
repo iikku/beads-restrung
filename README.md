@@ -36,23 +36,7 @@ If your browser starts playing the file, save it instead. It is data, and sounds
 
 ## What happens to the sound
 
-```mermaid
-flowchart LR
-    IN(["Your audio"]) ==> REC["Record<br/>the last bars"]
-    REC ==> CUT["Slice<br/>and rearrange"]
-    CUT ==> SHAPE["Filter<br/>and fold"]
-    SHAPE ==> DELAY["Delay"]
-    DELAY ==> MIX["Mix with<br/>the original"]
-    MIX ==> VERB["Reverb"]
-    VERB ==> OUT(["Out"])
-    SHAPE == "feedback" ==> REC
-    CLOCK(["Your clock"]) -.-> CUT
-
-    classDef audio fill:#bfdbfe,stroke:#1d4ed8,color:#1f2937
-    classDef jack fill:#bbf7d0,stroke:#15803d,color:#1f2937
-    class REC,CUT,SHAPE,DELAY,MIX,VERB audio
-    class IN,OUT,CLOCK jack
-```
+![What happens to the sound: your audio is recorded, sliced and rearranged in time with your clock, filtered and folded, delayed, mixed with the original, and sent through the reverb to the output. Feedback goes from the filter back to the recording.](docs/restrung-sound.svg)
 
 Restrung records all the time, so the slices keep up with what you play. Press **FREEZE** to hold on to what is there.
 

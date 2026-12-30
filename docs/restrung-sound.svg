@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 412 504" width="412" height="504" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="What happens to the sound: your audio is recorded, sliced and rearranged in time with your clock, filtered and folded, delayed, mixed with the original, and sent through the reverb to the output. Feedback goes from the filter back to the recording.">
+<rect width="412" height="504" rx="10" fill="#ffffff"/>
+<line x1="215.0" y1="54" x2="215.0" y2="70" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,67 221.0,67 215.0,77" fill="#374151"/>
+<line x1="215.0" y1="116" x2="215.0" y2="132" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,129 221.0,129 215.0,139" fill="#374151"/>
+<line x1="215.0" y1="178" x2="215.0" y2="194" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,191 221.0,191 215.0,201" fill="#374151"/>
+<line x1="215.0" y1="240" x2="215.0" y2="256" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,253 221.0,253 215.0,263" fill="#374151"/>
+<line x1="215.0" y1="302" x2="215.0" y2="318" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,315 221.0,315 215.0,325" fill="#374151"/>
+<line x1="215.0" y1="364" x2="215.0" y2="380" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,377 221.0,377 215.0,387" fill="#374151"/>
+<line x1="215.0" y1="426" x2="215.0" y2="442" stroke="#374151" stroke-width="3"/>
+<polygon points="209.0,439 221.0,439 215.0,449" fill="#374151"/>
+<path d="M310 221.0 H326 Q334 221.0 334 213.0 V105.0 Q334 97.0 326 97.0 H319" fill="none" stroke="#374151" stroke-width="3"/>
+<polygon points="321,91.0 321,103.0 311,97.0" fill="#374151"/>
+<text x="342" y="164.0" font-size="15" fill="#1f2937">feedback</text>
+<line x1="96" y1="159.0" x2="111" y2="159.0" stroke="#374151" stroke-width="2" stroke-dasharray="4 3"/>
+<polygon points="109,153.0 109,165.0 119,159.0" fill="#374151"/>
+<rect x="8" y="140" width="88" height="38" rx="19.0" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+<text x="52.0" y="164.5" font-size="16" text-anchor="middle" fill="#1f2937">Your clock</text>
+<rect x="120" y="16" width="190" height="38" rx="19.0" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+<text x="215.0" y="40.5" font-size="16" text-anchor="middle" fill="#1f2937">Your audio</text>
+<rect x="120" y="78" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="102.5" font-size="16" text-anchor="middle" fill="#1f2937">Record the last bars</text>
+<rect x="120" y="140" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="164.5" font-size="16" text-anchor="middle" fill="#1f2937">Slice and rearrange</text>
+<rect x="120" y="202" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="226.5" font-size="16" text-anchor="middle" fill="#1f2937">Filter and fold</text>
+<rect x="120" y="264" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="288.5" font-size="16" text-anchor="middle" fill="#1f2937">Delay</text>
+<rect x="120" y="326" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="350.5" font-size="16" text-anchor="middle" fill="#1f2937">Mix with the original</text>
+<rect x="120" y="388" width="190" height="38" rx="5" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="215.0" y="412.5" font-size="16" text-anchor="middle" fill="#1f2937">Reverb</text>
+<rect x="120" y="450" width="190" height="38" rx="19.0" fill="#bbf7d0" stroke="#15803d" stroke-width="1.5"/>
+<text x="215.0" y="474.5" font-size="16" text-anchor="middle" fill="#1f2937">Out</text>
+</svg>
